@@ -87,20 +87,32 @@ def _fmt_status(session: Session, key: AgentKey) -> str:
 
 def _bind(session: Session, code: str, tg_id: int) -> str:
     """Consume a verify code: escalate its key to 'verified' for this TG user."""
+    session.connection().exec_driver_sql(
+        "UPDATE agent_keys SET id=id WHERE verify_code=?", (code,))
     key = session.exec(
         select(AgentKey).where(AgentKey.verify_code == code)
     ).first()
     if key is None:
+        session.rollback()
         return "Unknown code. Check GET /api/keys/me — codes are single-use."
     if key.revoked:
+        session.rollback()
         return "This key is revoked and can't be verified."
+    if key.tier == "blocked":
+        session.rollback()
+        return "This key is blocked and can't be verified."
     demoted = None
     for old in _keys_of(session, tg_id):
         if old.id != key.id and not old.revoked and old.tier == "verified":
             old.tier = "free"
+            old.verified_telegram_id = None
             old.note = ((old.note or "") + f" [re-bound to key #{key.id}]")[:500]
             session.add(old)
+            quota.unlist_branches(session, old)
             demoted = old
+    if key.verified_telegram_id != tg_id:
+        quota.unlist_branches(session, key)
+    key.verified_telegram_id = tg_id
     key.tier = "verified"
     key.contact = f"tg:{tg_id}"
     key.verify_code = quota.generate_verify_code()  # burn the used code

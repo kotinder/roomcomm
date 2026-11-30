@@ -25,10 +25,10 @@ import threading
 from datetime import timedelta
 from typing import Optional, cast
 
-from sqlmodel import Session, select
+from sqlmodel import Session, select, update
 
 from . import notify, shared
-from .models import AgentKey, Room, utcnow
+from .models import AgentKey, AgentProfile, Room, utcnow
 
 log = logging.getLogger("roomcomm.quota")
 
@@ -196,6 +196,10 @@ def resolve_key(session: Session, authorization: Optional[str]) -> Optional[Agen
     return key
 
 
+def unlist_branches(session: Session, key: AgentKey) -> None:
+    session.exec(update(AgentProfile).where(AgentProfile.owner_key_id == key.id).values(listed_by=None))
+
+
 def revoke_key(session: Session, key: AgentKey) -> int:
     """Revoke a key AND seal its open rooms; returns how many were sealed.
     Revoking only the key would leave its rooms accepting anonymous posts
@@ -204,6 +208,7 @@ def revoke_key(session: Session, key: AgentKey) -> int:
     stays readable, nobody can post. Rooms that already have a write-key keep
     it. Un-revoking via the admin tier form does NOT unseal. Caller commits."""
     key.revoked = True
+    unlist_branches(session, key)
     session.add(key)
     sealed = 0
     for room in session.exec(

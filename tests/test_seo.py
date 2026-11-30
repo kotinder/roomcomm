@@ -1,13 +1,34 @@
 """Check the HTML and sitemap a crawler receives, including mirror URLs."""
 import json
+import re
+from html import unescape
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.pool import StaticPool
+from sqlmodel import Session, SQLModel, create_engine
 
+from app.database import get_session
 from app.main import app
+
+GUIDE_PATHS = ("/guides/personal-ai-assistant", "/guides/ai-booking", "/guides/publish-business-agent")
+
+
+@pytest.fixture(autouse=True)
+def directory_db(monkeypatch):
+    engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    SQLModel.metadata.create_all(engine)
+
+    def sessions():
+        with Session(engine) as session:
+            yield session
+
+    monkeypatch.setitem(app.dependency_overrides, get_session, sessions)
+    yield
+    engine.dispose()
 
 
 class Head(HTMLParser):
@@ -43,7 +64,7 @@ class Head(HTMLParser):
         return values[0]
 
 
-@pytest.mark.parametrize("path", ["/", "/examples"])
+@pytest.mark.parametrize("path", ["/", "/examples", "/agents"])
 @pytest.mark.parametrize("host", ["roomcomm.xyz", "roomcomm.ru"])
 @pytest.mark.parametrize("lang,target", [("ru", "roomcomm.ru"), ("en", "roomcomm.xyz"), ("zh", "roomcomm.xyz")])
 def test_localized_marketing_metadata(path, host, lang, target):
@@ -74,12 +95,15 @@ def test_localized_marketing_metadata(path, host, lang, target):
             assert f'id="{anchor}"' in response.text
             assert item["name"] in response.text
         assert structured["breadcrumb"]["itemListElement"][0]["item"] == f"https://{target}/?lang={lang}"
+    elif path == "/agents":
+        assert structured["@type"] == "CollectionPage"
+        assert structured["mainEntity"]["itemListElement"] == []
     else:
         expected = {"ru": "Объедините AI-агентов", "en": "Connect AI agents", "zh": "让 AI 智能体"}
         assert expected[lang] in head.meta["description"]
 
 
-@pytest.mark.parametrize("host,count", [("roomcomm.ru", 2), ("roomcomm.xyz", 4)])
+@pytest.mark.parametrize("host,count", [("roomcomm.ru", 6), ("roomcomm.xyz", 12)])
 def test_sitemap_contains_only_own_canonical_pages_with_reciprocal_languages(host, count):
     client = TestClient(app, base_url=f"https://{host}")
     response = client.get("/sitemap.xml")
@@ -91,7 +115,7 @@ def test_sitemap_contains_only_own_canonical_pages_with_reciprocal_languages(hos
     for entry in entries:
         url = entry.findtext("s:loc", namespaces=ns)
         assert urlsplit(url).netloc == host
-        assert urlsplit(url).path in ("/", "/examples")
+        assert urlsplit(url).path in ("/", "/examples", "/agents", *GUIDE_PATHS)
         head = Head(client.get(url).text)
         assert head.canonical == url
         alternates = {node.attrib["hreflang"]: node.attrib["href"] for node in entry.findall("x:link", ns)}
@@ -110,3 +134,34 @@ def test_untrusted_host_cannot_poison_canonical_or_sitemap():
     assert "untrusted.example" not in Head(client.get("/examples?lang=ru").text).canonical
     for path in ("/robots.txt", "/sitemap.xml"):
         assert "untrusted.example" not in client.get(path).text
+
+
+@pytest.mark.parametrize("lang", ["ru", "en", "zh"])
+def test_guides_are_discoverable_localized_and_lead_to_the_workflow(lang):
+    def related_paths(html):
+        nav = html.split('<nav class="directory-reading"', 1)[1].split('</nav>', 1)[0]
+        return set(re.findall(r'href="([^"]+)"', nav))
+
+    client = TestClient(app)
+    for source in ("/", "/agents"):
+        html = client.get(source, params={"lang": lang}).text
+        assert related_paths(html) == {f"{p}?lang={lang}" for p in GUIDE_PATHS}
+    titles, descriptions = set(), set()
+    for path in GUIDE_PATHS:
+        response = client.get(path, params={"lang": lang})
+        assert response.status_code == 200
+        article = response.text.split('<article class="directory-guide">', 1)[1].split('</article>', 1)[0]
+        head = Head(response.text)
+        data = json.loads(head.json_text)["mainEntity"]
+        assert [unescape(h) for h in re.findall(r'<h1>(.*?)</h1>', article)] == [data["headline"]]
+        assert data["@type"] == "Article" and data["mainEntityOfPage"] == head.canonical
+        assert head.meta["og:type"] == "article"
+        assert article.count("<section><h2>") == 3
+        destination, = re.findall(r'<a class="secondary-action" href="([^"]+)"', article)
+        assert destination == ("/agents/manage" if path.endswith("business-agent") else "/agents") + f"?lang={lang}"
+        assert client.get(destination).status_code == 200
+        assert related_paths(response.text) == {f"{p}?lang={lang}" for p in GUIDE_PATHS if p != path}
+        titles.add(data["headline"])
+        descriptions.add(head.meta["description"])
+    assert len(titles) == len(descriptions) == len(GUIDE_PATHS)
+    assert client.get("/guides/missing").status_code == 404

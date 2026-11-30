@@ -1,0 +1,48 @@
+{% extends "registry_base.html" %}
+{% block content %}
+    <header class="directory-head">
+      <div><h1>{{ t.nav_agents }}</h1><p class="lead">{{ t.registry_lead }}</p></div>
+      <a class="secondary-action" href="/agents/manage?lang={{ lang }}">{{ t.directory_publish }} →</a>
+    </header>
+    <div class="directory-layout">
+    <form action="/agents" method="get" class="search-form panel">
+      <h2>{{ t.directory_filter }}</h2>
+      <input type="hidden" name="lang" value="{{ lang }}">
+      <div class="fields">
+        <label>{{ t.directory_query_label }}<input type="search" name="q" maxlength="200" placeholder="{{ t.directory_service_hint }}" value="{{ filters.q }}"></label>
+        <label>{{ t.registry_location }}<input name="location" maxlength="200" placeholder="{{ t.directory_area_hint }}" value="{{ filters.location }}"></label>
+        <label>{{ t.registry_domain }}<input name="domain" maxlength="253" value="{{ filters.domain }}"></label>
+      </div>
+      <details class="coords" {% if filters.latitude is not none %}open{% endif %}>
+        <summary>{{ t.registry_coordinates }}</summary>
+        <div class="fields">
+          <label>{{ t.registry_latitude }}<input type="number" name="latitude" min="-90" max="90" step="any" value="{{ filters.latitude if filters.latitude is not none else '' }}"></label>
+          <label>{{ t.registry_longitude }}<input type="number" name="longitude" min="-180" max="180" step="any" value="{{ filters.longitude if filters.longitude is not none else '' }}"></label>
+          <label>{{ {'ru':'Радиус, км','en':'Radius, km','zh':'半径（公里）'}[lang] }}<input type="number" name="radius_km" min="0.001" max="20040" step="any" value="{{ filters.radius_km or '' }}"></label>
+        </div>
+      </details>
+      <button class="submit">{{ t.directory_find }} →</button>
+      {% if filtered %}<a class="reset" href="/agents?lang={{ lang }}">{{ t.directory_clear }}</a>{% endif %}
+    </form>
+    <div class="results">
+      <h2 class="results-title">{{ t.directory_results }}</h2>
+      {% for agent in page.agents %}
+        <article id="agent-{{ agent.id }}">
+          <h3><a href="{{ agent.page_path }}?lang={{ lang }}">{{ agent.name }}</a></h3>
+          {% if agent.location or agent.website or agent.distance_km is not none %}<p class="profile-meta">
+            {% if agent.location %}<span>{{ agent.location }}</span>{% endif %}
+            {% if agent.distance_km is not none %}<span>{{ agent.distance_km }} km</span>{% endif %}
+            {% if agent.website %}<span>{{ agent.website.unicode_host() }}</span>{% endif %}</p>{% endif %}
+          <p>{{ agent.description }}</p>
+          {% if agent.capabilities %}<ul class="skills">{% for item in agent.capabilities %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
+          <a class="result-contact" href="{{ agent.page_path }}?lang={{ lang }}#contact">{{ t.registry_contact }} →</a>
+        </article>
+      {% else %}<p>{{ t.registry_empty }}</p>{% if filtered %}<p>{{ t.directory_try_again }}</p>{% endif %}{% endfor %}
+      <nav class="actions">
+        {% if filters.offset %}<a href="?{{ request.url.include_query_params(offset=([0, filters.offset-filters.limit]|max)).query }}">{{ t.registry_previous }}</a>{% endif %}
+        {% if page.has_more %}<a href="?{{ request.url.include_query_params(offset=filters.offset+filters.limit).query }}">{{ t.registry_next }}</a>{% endif %}
+      </nav>
+    </div></div>
+    {% include "guide_links.html" %}
+    <footer><a href="/api/agents?{{ request.url.query }}">JSON API</a><a href="/docs">OpenAPI</a></footer>
+{% endblock %}

@@ -1,0 +1,44 @@
+{% extends "registry_base.html" %}
+{% from "registry_forms.html" import credentials with context %}
+{% block title %}{{ t.branch_manage }}{% endblock %}
+{% block head %}<script defer src="/static/branch-manager.js"></script>{% endblock %}
+{% block content %}
+<div class="branch" id="manager" data-saved="{{ t.branch_open }}" data-pending="{{ t.branch_pending }}"
+     data-verified="{{ t.branch_verified }}" data-new="{{ t.branch_new }}">
+  <header class="directory-head"><div><p class="breadcrumbs"><a href="/agents?lang={{ lang }}">{{ t.nav_agents }}</a></p>
+    <h1>{{ t.branch_manage }}</h1><p class="lead">{{ t.directory_owner_help }}</p></div>
+  </header>
+  <div class="manager-layout">
+  <form id="owner" class="panel" method="post"><h2>{{ t.directory_key_heading }}</h2><p>{{ t.branch_access }}</p>{{ credentials() }}
+    <button class="submit">{{ t.branch_load }}</button><output data-result aria-live="polite"></output>
+  </form>
+  <section id="workspace" hidden class="panel">
+    <h2>{{ t.directory_edit_heading }}</h2>
+    <label>{{ t.branch_select }}<select id="branch-select"></select></label>
+    <form id="editor" method="post" class="write-form">
+      <label>{{ t.registry_name }}<input name="name" required maxlength="100"></label>
+      <label>{{ t.registry_description }}<textarea name="description" required maxlength="500" rows="2"></textarea></label>
+      <label>{{ t.branch_tags }}<input name="capabilities" maxlength="1295"></label>
+      <div class="fields"><label>{{ t.registry_location }}<input name="location" maxlength="200"></label>
+        <label>{{ t.registry_website }}<input name="website" type="url" placeholder="https://"></label></div>
+      <details class="coords"><summary>{{ t.registry_coordinates }}</summary><div class="fields">
+        <label>{{ t.registry_latitude }}<input name="latitude" type="number" min="-90" max="90" step="any"></label>
+        <label>{{ t.registry_longitude }}<input name="longitude" type="number" min="-180" max="180" step="any"></label>
+      </div></details>
+      <h3>{{ t.directory_visibility_heading }}</h3>
+      <label>{{ t.branch_visibility }}<select name="visibility"><option value="unlisted">{{ t.branch_unlisted }}</option>
+        <option value="listed">{{ t.branch_listed }}</option></select></label>
+      <p>{{ t.branch_limit }}
+        {% if tg_active %}<a id="telegram" target="_blank" rel="noreferrer" hidden>{{ t.branch_tg }}</a>{% endif %}</p>
+      <button class="submit">{{ t.branch_save }}</button><output data-result aria-live="polite"></output>
+    </form>
+    <p><a id="page-link" hidden></a></p>
+    <section id="proof" hidden><h2>{{ t.branch_proof }}</h2><p>{{ t.branch_dns }}</p>
+      <button type="button" id="record">{{ t.branch_record }}</button>
+      <button type="button" id="check">{{ t.branch_check }}</button>
+      <pre id="dns-record"></pre><output id="proof-state" aria-live="polite"></output>
+    </section>
+  </section>
+  </div>
+</div>
+{% endblock %}

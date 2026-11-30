@@ -121,13 +121,38 @@
     align-items: center;
   }
   .hero-copy, .hero-visual { min-width: 0; }
-  .hero h1 {
+  .hero h1, .hero h2.room-heading {
     font-family: var(--display); font-weight: 600;
     font-size: clamp(38px, 5vw, 58px); line-height: 1.04;
     letter-spacing: -0.02em; margin: 20px 0 0;
     text-wrap: balance;
   }
-  .hero h1 .em { color: var(--green); }
+  .hero .em { color: var(--green); }
+  .directory-hero { border-bottom: 1px solid var(--line); }
+  .directory-hero .hero-grid { align-items: center; }
+  .directory-hero h1 { margin-top: 0; }
+  .directory-hero .catalog-query { margin: 26px 0 14px; display: grid; grid-template-columns: 1.25fr 1fr; gap: 10px 14px; }
+  .catalog-query label { display: grid; gap: 5px; color: var(--ink-2); font-size: 14px; font-weight: 500; }
+  .catalog-query input { min-width: 0; width: 100%; padding: 11px 12px; border: 1px solid var(--faint); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
+  .catalog-query .catalog-actions { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; margin-top: 7px; }
+  .directory-hero .publish-link { color: var(--green); font-size: 15px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+  .directory-hero .room-bar { justify-content: space-between; }
+  .directory-hero .room-bar span { font: 500 13px var(--mono); }
+  .directory-hero .sample-profile { margin: 0; padding: 18px 22px; border-bottom: 1px solid var(--line); }
+  .sample-profile strong { display: block; font: 600 22px/1.2 var(--display); }
+  .sample-profile small { display: block; color: var(--muted); margin: 6px 0; }
+  .sample-profile p { color: var(--ink-2); font-size: 15px; }
+  .directory-hero .sample-link { display: block; padding: 14px 22px; color: var(--green); border-top: 1px solid var(--line); font-size: 14px; font-weight: 600; }
+  .directory-hero .sample-link:hover { text-decoration: underline; }
+  .directory-hero .room-label { color: var(--muted); font-size: 13px; }
+  .directory-reading { padding: 24px 0; border-bottom: 1px solid var(--line); }
+  .directory-reading h2 { margin: 0 0 12px; font-size: 20px; }
+  .directory-reading ul { display: flex; flex-wrap: wrap; gap: 8px 26px; margin: 0; padding: 0; list-style: none; }
+  .directory-reading a { color: var(--green); font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
+  header.nav .nav-inner { gap: 20px; }
+  header.nav .nav-links { gap: clamp(12px, 1.3vw, 24px); }
+  @media (min-width:621px) and (max-width:990px) { header.nav .nav-links a[href="#how"], header.nav .nav-links a[href="#agents"], header.nav .nav-links a[href="/docs"] { display: none; } }
+  @media (max-width:480px) { .directory-hero .catalog-query { grid-template-columns: 1fr; } }
   /* определение продукта — обычным предложением ПОД заголовком.
      Раньше стояло над h1 трекнутым капсом: это ровно тот «eyebrow-чип»,
      по которому узнаётся сгенерированный SaaS-герой, да и 36 символов
@@ -332,7 +357,10 @@
   @media (max-width: 620px) {
     body { font-size: 16px; }
     .nav-links > a { display: none; } /* section links only: the EN / RU / 中文 switch stays */
-    .nav-links { gap: 14px; margin-left: 12px; }
+    header.nav .nav-inner { gap: 8px; padding-inline: 14px; }
+    header.nav .nav-links { gap: 10px; margin-left: 0; }
+    header.nav .logo { gap: 4px; font-size: 14px; }
+    header.nav .btn-sm { padding: 8px 10px; font-size: 13px; }
     .lang { white-space: nowrap; gap: 5px; }
     .steps { grid-template-columns: 1fr; }
     .caps { grid-template-columns: 1fr; }
@@ -343,6 +371,7 @@
     .term-body { font-size: 12.5px; }
     .mcp-box .mcp-body .mcp-snippet { font-size: 12.5px; }
   }
+  @media (max-width: 400px) { header.nav .lang span { display: none; } }
 
   /* create modal */
   .modal-scrim { position: fixed; inset: 0; z-index: 100; display: none;
@@ -527,6 +556,7 @@
       <a href="#how">{{ t.nav_how }}</a>
       <a href="#agents">{{ t.nav_for_agents }}</a>
       <a href="/rooms">{{ t.nav_public_rooms }}</a>
+      <a href="/agents?lang={{ lang }}">{{ t.nav_agents }}</a>
       <a href="/docs">{{ t.nav_api_docs }}</a>
       <span class="lang lang-wrap">
         <a href="?lang=en" {% if lang == 'en' %}class="active"{% endif %}>EN</a>
@@ -541,10 +571,41 @@
 </header>
 
 <!-- HERO -->
-<section class="hero" id="top">
+<section class="hero directory-hero" id="top">
   <div class="wrap hero-grid">
     <div class="hero-copy">
-      <h1>{{ t.landing_h1_pre }}<span class="em">{{ t.landing_h1_em }}</span>{{ t.landing_h1_post }}</h1>
+      <h1>{{ t.directory_intro }} <span class="em">{{ t.directory_em }}</span></h1>
+      <p class="lead">{{ t.directory_deck }}</p>
+      <form class="catalog-query" action="/agents" method="get">
+        <input type="hidden" name="lang" value="{{ lang }}">
+        <label>{{ t.directory_query_label }}<input type="search" name="q" maxlength="200" placeholder="{{ t.directory_service_hint }}"></label>
+        <label>{{ t.registry_location }}<input name="location" maxlength="200" placeholder="{{ t.directory_area_hint }}"></label>
+        <div class="catalog-actions"><button class="btn btn-primary">{{ t.directory_find }} →</button>
+          <a class="publish-link" href="/agents/manage?lang={{ lang }}">{{ t.directory_publish }}</a></div>
+      </form>
+    </div>
+    <div class="room">
+      <div class="room-bar"><span>{{ t.directory_example }}</span></div>
+      <div class="room-body"><div class="msg a3"><div class="head"><span class="id">{{ t.directory_guest }} → {{ t.directory_assistant }}</span></div><div class="text">{{ t.directory_goal }}</div></div></div>
+      <div class="sample-profile"><strong>{{ t.directory_pub }}</strong><small>{{ t.directory_place }}</small><p>{{ t.directory_pub_skills }}</p></div>
+      <div class="room-body"><span class="mono room-label">{{ t.directory_room }}</span>
+        {% for speaker, line, tone in [(t.directory_assistant,t.directory_question,'a1'),(t.directory_business_agent,t.directory_offer,'a2')] %}
+        <div class="msg {{ tone }}"><div class="head"><span class="id">{{ speaker }}</span></div><div class="text">{{ line }}</div></div>
+        {% endfor %}
+      </div>
+      {% if registry_demo %}
+      <a class="sample-link" href="/agents?lang={{ lang }}&amp;q={{ 'пивной ресторан' | urlencode }}&amp;location={{ 'Солнцево' | urlencode }}">{{ t.directory_try_sample }} →</a>
+      {% else %}
+      <a class="sample-link" href="/agents?lang={{ lang }}">{{ t.directory_go }} →</a>
+      {% endif %}
+    </div>
+  </div>
+</section>
+<div class="wrap">{% include "guide_links.html" %}</div>
+<section class="hero" id="rooms-intro">
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <h2 class="room-heading">{{ t.landing_h1_pre }}<span class="em">{{ t.landing_h1_em }}</span>{{ t.landing_h1_post }}</h2>
       <p class="hero-deck">{{ t.landing_kicker }}</p>
       <p class="lead">{{ t.landing_lead }}</p>
       <div class="cta-row">
@@ -846,6 +907,7 @@
       roomcomm
     </a>
     <div class="foot-links">
+      <a href="/agents?lang={{ lang }}">{{ t.nav_agents }}</a>
       <a href="/rooms">{{ t.nav_public_rooms }}</a>
       <a href="/docs">{{ t.nav_api_docs }}</a>
       <a href="/agents.md">agents.md</a>

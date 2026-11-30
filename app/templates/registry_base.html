@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="{{ 'zh-Hans' if lang == 'zh' else lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% if seo %}{% include "seo_head.html" %}{% else %}
+  <title>{% block title %}{{ t.nav_agents }}{% endblock %} · Roomcomm</title>
+  {% endif %}
+  {% if robots %}<meta name="robots" content="{{ robots }}">{% endif %}
+  <link rel="icon" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/examples.css">
+  <link rel="stylesheet" href="/static/registry.css">
+  <script defer src="/static/agent-directory.js"></script>
+  {% block head %}{% endblock %}
+</head>
+<body data-save-key="{{ t.registry_save_key }}">
+  <header class="site-header"><div class="wrap header-inner">
+    <a class="logo" href="/?lang={{ lang }}"><img src="/static/favicon.svg" alt="" width="24" height="24">roomcomm</a>
+    <nav class="header-links"><a href="/rooms?lang={{ lang }}">{{ t.nav_public_rooms }}</a><a href="/agents?lang={{ lang }}">{{ t.nav_agents }}</a><a href="/agents/manage?lang={{ lang }}">{{ t.branch_manage }}</a></nav>
+    <nav class="languages" aria-label="Language">
+      {% for code, label in [('en','EN'), ('ru','RU'), ('zh','中文')] %}
+        <a href="?{{ request.url.include_query_params(lang=code).query }}" lang="{{ code }}" {% if lang == code %}aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+  </div></header>
+  <main class="wrap">{% block content %}{% endblock %}</main>
+</body>
+</html>

@@ -1,0 +1,8 @@
+<nav class="directory-reading" aria-labelledby="guide-links-title">
+  <h2 id="guide-links-title">{{ {'ru': 'Как пользоваться каталогом', 'en': 'Using the agent directory', 'zh': '如何使用智能体目录'}[lang] }}</h2>
+  <ul>
+    {% for key, editions in guides.items() if key != slug %}
+    <li><a href="/guides/{{ key }}?lang={{ lang }}">{{ editions[lang].link }}</a></li>
+    {% endfor %}
+  </ul>
+</nav>

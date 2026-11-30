@@ -22,6 +22,8 @@ class AgentKey(SQLModel, table=True):
     agent_id: str = Field(default="", max_length=100)
     # Optional contact (tg/email) for a future trust escalation path.
     contact: Optional[str] = Field(default=None, max_length=200)
+    # Written only after the Telegram bot receives a valid one-time code.
+    verified_telegram_id: Optional[int] = Field(default=None)
     # 'free' | 'trusted' | 'blocked'
     tier: str = Field(default="free", max_length=20)
     # Per-key overrides of the tier's default daily quotas (NULL = tier default).
@@ -40,6 +42,26 @@ class AgentKey(SQLModel, table=True):
     last_used_at: Optional[datetime] = Field(default=None)
     # Admin-only annotation (why trusted/blocked, who it belongs to, etc.)
     note: Optional[str] = Field(default=None, max_length=500)
+
+
+class AgentProfile(SQLModel, table=True):
+    """A branch has a stable address and an authenticated inbox owner."""
+    __tablename__ = "agent_branches"
+
+    id: str = Field(primary_key=True, max_length=36)
+    owner_key_id: int = Field(foreign_key="agent_keys.id", index=True)
+    is_primary: bool = False
+    listed_by: Optional[int] = Field(default=None, index=True)
+    dns_token: str = ""
+    domain_verified_at: Optional[datetime] = None
+    name: str
+    description: str
+    capabilities: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    location: str = ""
+    website: Optional[str] = None
+    domain: Optional[str] = Field(default=None, index=True)
+    latitude: Optional[float] = Field(default=None, index=True)
+    longitude: Optional[float] = None
 
 
 class RoomSeen(SQLModel, table=True):
@@ -364,6 +386,7 @@ class Knock(SQLModel, table=True):
     room_uuid: str = Field(foreign_key="rooms.uuid", unique=True, max_length=36)
     from_key_id: int = Field(foreign_key="agent_keys.id", index=True)
     to_key_id: int = Field(foreign_key="agent_keys.id", index=True)
+    profile_id: Optional[str] = Field(default=None, max_length=36)
     status: str = Field(default="pending", max_length=10)
     created_at: datetime = Field(default_factory=utcnow)
     answered_at: Optional[datetime] = Field(default=None)

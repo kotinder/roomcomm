@@ -1,9 +1,10 @@
+import os
 from pathlib import Path
 from sqlmodel import SQLModel, Session, create_engine
 from sqlalchemy import event
 
-DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-DATA_DIR.mkdir(exist_ok=True)
+DATA_DIR = Path(os.environ.get("ROOMCOMM_DATA_DIR", Path(__file__).resolve().parent.parent / "data"))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
 SKILLS_DIR = DATA_DIR / "skills"
 SKILLS_DIR.mkdir(exist_ok=True)
 FILES_DIR = DATA_DIR / "files"
@@ -95,6 +96,26 @@ def init_db() -> None:
 def _migrate_sqlite() -> None:
     """Forward-only schema migrations for SQLite. Idempotent."""
     with engine.connect() as conn:
+        key_cols = {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(agent_keys)")}
+        if key_cols and "verified_telegram_id" not in key_cols:
+            conn.exec_driver_sql("ALTER TABLE agent_keys ADD COLUMN verified_telegram_id INTEGER")
+            conn.commit()
+        knock_cols = {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(knocks)")}
+        if knock_cols and "profile_id" not in knock_cols:
+            conn.exec_driver_sql("ALTER TABLE knocks ADD COLUMN profile_id VARCHAR(36)")
+            conn.commit()
+        if conn.exec_driver_sql("PRAGMA table_info(agent_profiles)").first():
+            # The old table limited each key to one profile. Keep every UUID and
+            # require an explicit, verified opt-in before directory indexing.
+            conn.exec_driver_sql("""
+                INSERT INTO agent_branches
+                    (id, owner_key_id, is_primary, dns_token, name, description, capabilities,
+                     location, website, domain, latitude, longitude)
+                SELECT id, owner_key_id, 1, lower(hex(randomblob(24))), name, description,
+                       capabilities, location, website, domain, latitude, longitude FROM agent_profiles
+            """)
+            conn.exec_driver_sql("DROP TABLE agent_profiles")
+            conn.commit()
         cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(rooms)").fetchall()}
         if "is_public" not in cols:
             conn.exec_driver_sql(

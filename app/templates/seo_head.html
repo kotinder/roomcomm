@@ -4,7 +4,7 @@
 {% for alternate in seo.alternates %}
 <link rel="alternate" hreflang="{{ alternate.lang }}" href="{{ alternate.url }}">
 {% endfor %}
-<meta property="og:type" content="website">
+<meta property="og:type" content="{{ seo.og_type | default('website') }}">
 <meta property="og:site_name" content="Roomcomm">
 <meta property="og:url" content="{{ seo.canonical }}">
 <meta property="og:locale" content="{{ seo.locale }}">

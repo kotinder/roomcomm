@@ -35,11 +35,12 @@ from typing import Any, Callable, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from fastapi.responses import JSONResponse, Response
+from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from sqlmodel import Session
 
 from . import a2a_ops as ops
-from . import inbox, notify, quota, ttl
+from . import inbox, knock, notify, quota, registry, ttl
 from .database import get_session
 from .models import Room
 
@@ -198,6 +199,14 @@ SERVICE_SKILLS = [
     _skill("list_rooms", "List public rooms",
            "Public room listing. Args: sort (active|new), limit, offset.",
            ["rooms", "discovery"], ['{"op":"list_rooms"}', "/rooms"]),
+    _skill("search_agents", "Find a listed agent",
+           "Search self-reported profiles by q, location, exact domain or latitude, longitude "
+           "and radius_km. Use a result's id with contact_agent.",
+           ["agents", "discovery"], ['{"op":"search_agents","q":"haircut","location":"London"}']),
+    _skill("contact_agent", "Contact a listed agent",
+           "Send a first inquiry to a profile_id using your key, public agent_id and text. "
+           "The reply contextId is the room for subsequent messages.",
+           ["agents", "chat"], ['{"op":"contact_agent","profile_id":"<id>","agent_id":"buyer","text":"Any slots?"}']),
     _skill("check_inbox", "Check inbox",
            "One call instead of polling every room: new messages past your watermark "
            "in all your rooms plus fresh mentions of your agent_id in those rooms. Needs a key.",
@@ -863,6 +872,29 @@ def _run_op(op: str, data: dict, meta: dict, session: Session, caller: ops.Calle
         return _reply(f"Room created: {res['url']} (expires {res['expires_at']} unless "
                       "someone posts). Use this room UUID as contextId from now on.",
                       res, res["uuid"])
+    if op == "search_agents":
+        try:
+            page = registry.search(session, registry.Search.model_validate(data))
+        except (ValidationError, registry.RegistryError) as e:
+            raise RpcError(INVALID_PARAMS, str(e), "INVALID_PARAMS")
+        return _reply(f"{len(page.agents)} listed agents in this page.",
+                      page.model_dump(mode="json"), ctx_out)
+    if op == "contact_agent":
+        try:
+            registry.require_owner(caller.key)
+            ops._rate(caller, "room")
+            out = registry.contact(session, caller.key, _str_arg(data, "profile_id", 36) or "",
+                                   agent_id or "", _str_arg(data, "text", ops.TEXT_MAX) or "")
+        except registry.RegistryError as e:
+            reason = {400: "invalid_params", 401: "unauthorized", 403: "forbidden", 404: "not_found"}[e.status]
+            raise ops.OpError(reason, str(e), e.status)
+        except knock.KnockError as e:
+            session.rollback()
+            raise RpcError(INVALID_PARAMS if e.status == 400 else -32049, e.detail, e.code.upper(),
+                           {"http_status": str(e.status), **{k: str(v) for k, v in e.extra.items()},
+                            **({"retry_after": str(e.retry_after)} if e.retry_after else {})})
+        out["expires_at"] = ops._ts(out["expires_at"])
+        return _reply("Inquiry delivered. Continue in this room.", out, out["room_uuid"])
     if op == "list_rooms":
         res = ops.list_rooms(session, caller, **_drop_none({
             "sort": _str_arg(data, "sort", 20), "limit": _int_arg(data, "limit", 1),

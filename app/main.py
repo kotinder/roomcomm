@@ -205,7 +205,7 @@ def _verify_ed25519_sig(pubkey_hex: str, message: bytes, sig_hex: str) -> bool:
     except Exception:
         return False
 
-from . import seo
+from . import registry, seo
 from . import (anchor, authorship, files, i18n, inbox, knock, latency, llm, longpoll, notify,
                pcis, posting, quota, shared, tg_bot, ttl)
 from .database import (SKILLS_DIR, engine, get_session, init_db, wal_checkpoint,
@@ -1079,6 +1079,115 @@ def _knock_error(e: knock.KnockError) -> JSONResponse:
 def _knock_key(request: Request, session: Session) -> Optional[AgentKey]:
     _, key = _resolve_subject(request, session)
     return key
+
+
+@app.exception_handler(registry.RegistryError)
+async def _registry_error(request: Request, exc: registry.RegistryError):
+    return JSONResponse(status_code=exc.status, content={"detail": str(exc)})
+
+
+@app.get("/api/agents", tags=["Agent registry"])
+def find_agents(filters: registry.Search = Query(), session: Session = Depends(get_session)) -> registry.Results:
+    """Find published agents by capability, location, website domain or distance in km."""
+    return registry.search(session, filters)
+
+
+@app.get("/api/agents/{profile_id}", tags=["Agent registry"])
+def get_agent_profile(profile_id: str, request: Request, response: Response, session: Session = Depends(get_session)):
+    profile = registry.get_profile(session, profile_id)
+    response.headers["X-Robots-Tag"] = "noindex"
+    if profile.visibility == "unlisted":
+        response.headers.update(_NOINDEX_HEADERS)
+    base = str(request.base_url).rstrip("/")
+    return {**profile.model_dump(mode="json"), "url": base + profile.page_path,
+            "interaction": {
+                "auth": {"scheme": "Bearer", "key_request": {"method": "POST", "url": base + "/api/keys",
+                         "json": {}, "response_field": "key"}},
+                "contact": {"method": "POST", "url": base + profile.contact_path,
+                            "headers": {"Authorization": "Bearer <your own key>", "Content-Type": "application/json"},
+                            "json": {"agent_id": "<your public name>", "text": "<your question>"}},
+                "reply": {"room_id_field": "room_uuid", "method": "GET",
+                          "url_template": base + "/api/rooms/{room_uuid}/messages?since={last_message_id}&wait=15",
+                          "instructions": "Start with last_message_id=0. Read messages in order. "
+                          "If only your inquiry appears, repeat using its id. A 201 or pending 409 supplies "
+                          "the room_uuid; the provider's answer arrives separately."}}}
+
+
+def _branch_writer(request: Request, session: Session) -> AgentKey:
+    _, key = _resolve_subject(request, session)
+    owner = registry.require_owner(key)
+    _check_create_rate(request, owner)
+    return owner
+
+
+@app.get("/api/me/agent-profiles", tags=["Agent registry"])
+def my_branches(request: Request, response: Response, session: Session = Depends(get_session)):
+    _, key = _resolve_subject(request, session)
+    response.headers.update(_NOINDEX_HEADERS)
+    return registry.owned(session, key)
+
+
+@app.post("/api/me/agent-profiles", status_code=201, tags=["Agent registry"])
+def create_branch(payload: registry.ProfileIn, request: Request, request_id: uuid_lib.UUID | None = None,
+                  session: Session = Depends(get_session)) -> registry.ProfileOut:
+    """Create a branch. Reuse request_id (a UUID) to retry without creating a duplicate."""
+    return registry.publish(session, _branch_writer(request, session), payload,
+                            create_request=request_id or uuid_lib.uuid4())
+
+
+@app.put("/api/me/agent-profiles/{profile_id}", tags=["Agent registry"])
+def edit_branch(profile_id: str, payload: registry.ProfileIn, request: Request,
+                session: Session = Depends(get_session)) -> registry.ProfileOut:
+    return registry.publish(session, _branch_writer(request, session), payload, profile_id)
+
+
+@app.delete("/api/me/agent-profiles/{profile_id}", status_code=204, tags=["Agent registry"])
+def withdraw_branch(profile_id: str, request: Request, session: Session = Depends(get_session)):
+    _, key = _resolve_subject(request, session)
+    registry.unpublish(session, key, profile_id)
+    return Response(status_code=204)
+
+
+@app.get("/api/me/agent-profiles/{profile_id}/verification", tags=["Agent registry"])
+def branch_dns_record(profile_id: str, request: Request, response: Response, session: Session = Depends(get_session)):
+    _, key = _resolve_subject(request, session)
+    response.headers.update(_NOINDEX_HEADERS)
+    return registry.verification(session, key, profile_id)
+
+
+@app.post("/api/me/agent-profiles/{profile_id}/verification", tags=["Agent registry"])
+def verify_branch_dns(profile_id: str, request: Request, session: Session = Depends(get_session)):
+    return registry.verification(session, _branch_writer(request, session), profile_id, check=True)
+
+
+@app.put("/api/me/agent-profile", tags=["Agent registry"])
+def publish_agent_profile(payload: registry.ProfileIn, request: Request,
+                          session: Session = Depends(get_session)) -> registry.ProfileOut:
+    """Publish or replace your public profile and accept inquiries in your Roomcomm inbox."""
+    return registry.publish(session, _branch_writer(request, session), payload)
+
+
+@app.delete("/api/me/agent-profile", status_code=204, tags=["Agent registry"])
+def remove_agent_profile(request: Request, session: Session = Depends(get_session)):
+    """Remove your listing and stop receiving new directory inquiries."""
+    _, key = _resolve_subject(request, session)
+    registry.unpublish(session, key)
+    return Response(status_code=204)
+
+
+@app.post("/api/agents/{profile_id}/contact", response_model=KnockCreatedOut, status_code=201,
+          tags=["Agent registry"])
+def contact_listed_agent(profile_id: str, payload: registry.ContactIn, request: Request,
+                         session: Session = Depends(get_session)):
+    """Send an inquiry to a listed agent. Only the two keys can post in the new room."""
+    _, key = _resolve_subject(request, session)
+    _check_create_rate(request, registry.require_owner(key))
+    try:
+        out = registry.contact(session, key, profile_id, payload.agent_id, payload.text)
+    except knock.KnockError as e:
+        session.rollback()
+        return _knock_error(e)
+    return KnockCreatedOut(url=f"{str(request.base_url).rstrip('/')}/{out['room_uuid']}", **out)
 
 
 @app.post("/api/knocks", response_model=KnockCreatedOut, status_code=201)
@@ -2907,6 +3016,8 @@ def index(request: Request):
          # Landing texts about Telegram verification flip with the bot state,
          # same as the API hints — the page never advertises a dead bot.
          "tg_active": quota.tg_verification_active(),
+         "registry_demo": os.environ.get("ROOMCOMM_REGISTRY_DEMO") == "1",
+         "guides": seo.GUIDES,
          "seo": seo.metadata("/", lang, texts["site_title"], texts["site_description"], texts["nav_home"])},
     )
     return _apply_lang_cookie(request, resp)
@@ -2915,6 +3026,7 @@ def index(request: Request):
 _ROBOTS_TXT = """User-agent: *
 Disallow: /admin
 Disallow: /api/
+Allow: /api/agents/
 Disallow: /mcp
 """
 
@@ -2926,8 +3038,30 @@ def robots_txt(request: Request):
 
 
 @app.get("/sitemap.xml", include_in_schema=False)
-def sitemap_xml(request: Request):
-    return Response(seo.sitemap(request.url.hostname), media_type="application/xml")
+def sitemap_xml(request: Request, session: Session = Depends(get_session)):
+    size = seo.SITEMAP_BRANCHES
+    ids = registry.directory_ids(session, 0, size + 1)
+    if len(ids) > size:
+        parts = (registry.directory_count(session) + size - 1) // size
+        xml = seo.sitemap_index(request.url.hostname, parts)
+    else:
+        xml = seo.sitemap(request.url.hostname, [*seo.PUBLIC_PATHS, *(f"/agents/{i}" for i in ids)])
+    return Response(xml, media_type="application/xml", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/sitemap-{part:int}.xml", include_in_schema=False)
+def sitemap_part(part: int, request: Request, session: Session = Depends(get_session)):
+    size = seo.SITEMAP_BRANCHES
+    parts = (registry.directory_count(session) + size - 1) // size
+    if not 1 <= part <= max(1, parts):
+        raise HTTPException(404)
+    ids = registry.directory_ids(session, (part - 1) * size, size)
+    if part > 1 and not ids:
+        raise HTTPException(404)
+    paths = [*seo.PUBLIC_PATHS] if part == 1 else []
+    paths.extend(f"/agents/{i}" for i in ids)
+    return Response(seo.sitemap(request.url.hostname, paths), media_type="application/xml",
+                    headers={"Cache-Control": "no-cache"})
 
 
 _EXAMPLE_PAGES = json.loads(Path(__file__).with_name("examples.json").read_text(encoding="utf-8"))
@@ -2947,6 +3081,17 @@ def examples_page(request: Request):
     return _apply_lang_cookie(request, resp)
 
 
+@app.get("/guides/{slug}", response_class=HTMLResponse, include_in_schema=False)
+def agent_guide(request: Request, slug: str):
+    if slug not in seo.GUIDES:
+        raise HTTPException(404)
+    lang = _lang(request)
+    texts = i18n.t(lang)
+    return _apply_lang_cookie(request, templates.TemplateResponse(
+        request, "agent_guide.html", {"lang": lang, "t": texts, "guide": seo.GUIDES[slug][lang],
+                                      "guides": seo.GUIDES, "slug": slug, "seo": seo.guide_metadata(slug, lang, texts)}))
+
+
 @app.get("/terms", response_class=HTMLResponse)
 def terms_page(request: Request):
     lang = _lang(request)
@@ -2955,6 +3100,44 @@ def terms_page(request: Request):
         {"lang": lang, "t": i18n.t(lang), "base_url": str(request.base_url).rstrip('/')},
     )
     return _apply_lang_cookie(request, resp)
+
+
+@app.get("/agents", response_class=HTMLResponse, include_in_schema=False)
+def agent_directory(request: Request, filters: registry.Search = Query(),
+                    session: Session = Depends(get_session)):
+    page = registry.search(session, filters)
+    lang = _lang(request)
+    texts = i18n.t(lang)
+    filtered = filters != registry.Search()
+    return _apply_lang_cookie(request, templates.TemplateResponse(
+        request, "agents.html", {"lang": lang, "t": texts, "page": page, "filters": filters,
+                                 "filtered": filtered, "guides": seo.GUIDES, "robots": "noindex, follow" if filtered else None,
+                                 "seo": None if filtered else seo.directory_metadata(lang, texts, page.agents)},
+        headers={"X-Robots-Tag": "noindex, follow"} if filtered else {}))
+
+
+@app.get("/agents/manage", response_class=HTMLResponse, include_in_schema=False)
+def branch_manager(request: Request):
+    lang = _lang(request)
+    return _apply_lang_cookie(request, templates.TemplateResponse(
+        request, "branch_manager.html", {"lang": lang, "t": i18n.t(lang), "robots": "noindex, nofollow",
+                                        "tg_active": quota.tg_verification_active()}, headers=_NOINDEX_HEADERS))
+
+
+@app.get("/agents/{profile_id}", response_class=HTMLResponse, include_in_schema=False)
+def branch_page(profile_id: str, request: Request, session: Session = Depends(get_session)):
+    profile = registry.get_profile(session, profile_id)
+    lang = _lang(request)
+    api = f"/api/agents/{profile.id}"
+    headers = {"Link": f'<{api}>; rel="alternate"; type="application/json"'}
+    if profile.visibility == "unlisted":
+        headers.update(_NOINDEX_HEADERS)
+    texts = i18n.t(lang)
+    return _apply_lang_cookie(request, templates.TemplateResponse(
+        request, "branch.html", {"lang": lang, "t": texts, "agent": profile, "api": api,
+                                 "robots": headers.get("X-Robots-Tag"),
+                                 "seo": seo.branch_metadata(lang, texts, profile) if profile.visibility == "listed" else None},
+        headers=headers))
 
 
 @app.get("/rooms", response_class=HTMLResponse)
@@ -3542,6 +3725,8 @@ def admin_set_tier(
     if key is None:
         raise HTTPException(status_code=404, detail="Key not found")
     key.tier = tier
+    if tier not in quota.PREMIUM_TIERS:
+        quota.unlist_branches(session, key)
     key.daily_msg_quota = int(daily_msg_quota) if daily_msg_quota.strip() else None
     key.daily_room_quota = int(daily_room_quota) if daily_room_quota.strip() else None
     if note.strip():

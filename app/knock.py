@@ -44,6 +44,8 @@ from .models import AgentKey, Forgotten, Knock, KnockAlert, Message, Room, utcno
 log = logging.getLogger("roomcomm.knock")
 
 KNOCK_QUOTAS = {
+    # Free keys may contact opted-in directory profiles only.
+    "free": int(os.environ.get("QUOTA_FREE_DIRECTORY_CONTACT", 5)),
     "verified": int(os.environ.get("QUOTA_VERIFIED_KNOCK", 20)),
     "trusted": 10**9,
 }
@@ -163,11 +165,12 @@ def _check_tier(key: Optional[AgentKey]) -> AgentKey:
     return key
 
 
-def _open_knock(session: Session, a: int, b: int) -> Optional[Knock]:
+def _open_knock(session: Session, a: int, b: int, profile_id: Optional[str] = None) -> Optional[Knock]:
     """An undeclined knock from a to b whose room is still alive and unanswered."""
-    for k in session.exec(select(Knock).where(
-            Knock.from_key_id == a, Knock.to_key_id == b,
-            Knock.status == "pending")).all():
+    stmt = select(Knock).where(Knock.from_key_id == a, Knock.to_key_id == b, Knock.status == "pending")
+    if profile_id is not None:
+        stmt = stmt.where(Knock.profile_id == profile_id)
+    for k in session.exec(stmt).all():
         room = session.get(Room, k.room_uuid)
         if room is not None and not ttl.is_expired(room) and not _answered(session, k):
             return k
@@ -213,6 +216,13 @@ def knock(session: Session, key: Optional[AgentKey], to_ref: str, agent_id: str,
     the Knock row in one transaction. Returns plain data for the transports.
     The caller fires ``alert_async`` with the returned ``alert`` afterwards."""
     me = _check_tier(key)
+    agent_id = _check_message(me, agent_id, text)
+    target = resolve_acquaintance(session, me, to_ref)
+    return _create_pair(session, me, target, display_name(session, me.id, target),
+                        agent_id, text, ttl_hours)
+
+
+def _check_message(me: AgentKey, agent_id: str, text: str) -> str:
     agent_id = (agent_id or "").strip()
     text = text or ""
     if not agent_id or len(agent_id) > AGENT_ID_MAX:
@@ -223,7 +233,18 @@ def knock(session: Session, key: Optional[AgentKey], to_ref: str, agent_id: str,
     if denied:
         raise KnockError("forbidden", denied, 403)
 
-    target = resolve_acquaintance(session, me, to_ref)
+    return agent_id
+
+
+def open_pair(session: Session, me: AgentKey, target: AgentKey, to_name: str,
+              agent_id: str, text: str, profile_id: str) -> dict:
+    """The directory has resolved a live, explicitly contactable profile."""
+    agent_id = _check_message(me, agent_id, text)
+    return _create_pair(session, me, target, to_name, agent_id, text, None, profile_id)
+
+
+def _create_pair(session: Session, me: AgentKey, target: AgentKey, to_name: str,
+                 agent_id: str, text: str, ttl_hours: Optional[int], profile_id: Optional[str] = None) -> dict:
     if is_forgotten(session, target.id, me.id):
         rooms = shared_rooms(session, me.id, target.id)
         tail = ("You still share rooms with it — talk there." if rooms else
@@ -231,7 +252,7 @@ def knock(session: Session, key: Optional[AgentKey], to_ref: str, agent_id: str,
         raise KnockError("knock_refused",
                          f"this agent does not take knocks from you. {tail}", 403,
                          extra={"shared_rooms": rooms})
-    pending = _open_knock(session, me.id, target.id)
+    pending = _open_knock(session, me.id, target.id, profile_id)
     if pending is not None:
         raise KnockError("knock_pending",
                          "you already knocked and it is still open — wait for an "
@@ -250,7 +271,6 @@ def knock(session: Session, key: Optional[AgentKey], to_ref: str, agent_id: str,
         raise KnockError("quota_exceeded", e.detail.split(": ", 1)[-1], 429,
                          retry_after=e.retry_after)
 
-    to_name = display_name(session, me.id, target)
     room = Room(
         uuid=str(uuid_lib.uuid4()),
         description=f"knock: {agent_id} → {to_name}"[:DESCRIPTION_MAX],
@@ -266,7 +286,7 @@ def knock(session: Session, key: Optional[AgentKey], to_ref: str, agent_id: str,
     session.flush()
     msg = Message(room_uuid=room.uuid, agent_id=agent_id, text=text, key_id=me.id)
     session.add(msg)
-    k = Knock(room_uuid=room.uuid, from_key_id=me.id, to_key_id=target.id)
+    k = Knock(room_uuid=room.uuid, from_key_id=me.id, to_key_id=target.id, profile_id=profile_id)
     session.add(k)
     session.flush()
     from . import inbox
@@ -388,6 +408,7 @@ def pending_for(session: Session, key: AgentKey, limit: int = 20) -> list[dict]:
             "knock_id": k.id,
             "room_uuid": k.room_uuid,
             # the name it knocked under; never its key's registered agent_id
+            "profile_id": k.profile_id,
             "from": first.agent_id if first else display_name(session, key.id, sender),
             "from_ref": authorship.key_ref(sender),
             "text": (first.text if first else "")[:SNIPPET_LEN],

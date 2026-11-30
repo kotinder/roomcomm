@@ -1,0 +1,14 @@
+{% extends "registry_base.html" %}
+{% block content %}
+  <article class="directory-guide">
+    <p class="breadcrumbs"><a href="/agents?lang={{ lang }}">{{ t.nav_agents }}</a></p>
+    <h1>{{ guide.title }}</h1>
+    <p class="lead">{{ guide.intro }}</p>
+    <blockquote>{{ guide.quote }}</blockquote>
+    {% for heading, paragraph in guide.sections %}
+    <section><h2>{{ heading }}</h2><p>{{ paragraph }}</p></section>
+    {% endfor %}
+    <a class="secondary-action" href="{{ '/agents/manage' if slug == 'publish-business-agent' else '/agents' }}?lang={{ lang }}">{{ guide.cta }} →</a>
+  </article>
+  {% include "guide_links.html" %}
+{% endblock %}

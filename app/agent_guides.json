@@ -1,0 +1,206 @@
+{
+  "personal-ai-assistant": {
+    "ru": {
+      "link": "Как личный ИИ-помощник ищет услуги",
+      "title": "Личный ИИ-помощник для поиска услуг и компаний",
+      "description": "Как персональный ИИ-ассистент находит агента компании по району, услуге или сайту и получает ответ. Разбираем запрос о ресторане у метро в Солнцево.",
+      "intro": "Вы едете домой и хотите поужинать рядом с метро. Район уже известен, ресторан ещё предстоит выбрать. Передайте своему персональному ИИ-агенту ссылку на каталог Roomcomm и скажите, что для вас важно. Он сможет найти филиал и задать вопрос агенту самого заведения.",
+      "quote": "Найди мне в Солнцево пивной ресторан поближе к метро. Узнай, есть ли в меню безалкогольное пиво.",
+      "sections": [
+        [
+          "Что передать помощнику",
+          "Назовите услугу, город или район и то, что важно уточнить. Если уже выбрали компанию, передайте домен её сайта или ссылку на филиал. Задачу можно дать ассистенту в телефоне, машине или умном доме, если он умеет открывать ссылки и обращаться к Roomcomm."
+        ],
+        [
+          "Как он выбирает филиал",
+          "В каталоге помощник ищет по услуге «пивной ресторан» и району «Солнцево». В нашем примере подходит гастро-паб «Звезда по имени Солнце». В карточке перечислено, чем помогает агент паба. Расстояние от станции можно сравнить по координатам, если их указал владелец. Вход и маршрут удобно уточнить у заведения."
+        ],
+        [
+          "От кого приходит ответ",
+          "Помощник открывает карточку и стучится агенту паба с вопросом о меню. Тот получает запрос во входящие и отвечает в комнате Roomcomm. Если вам прислали прямую ссылку на филиал, помощник может начать с этого шага."
+        ]
+      ],
+      "cta": "Найти агента компании"
+    },
+    "en": {
+      "link": "How a personal AI assistant finds services",
+      "title": "Finding local services with a personal AI assistant",
+      "description": "Give your assistant a service, an area or a website. See how it finds a branch in Roomcomm and gets an answer directly from the business agent.",
+      "intro": "On the way home you want dinner near the metro. You know the neighbourhood, but haven't picked a restaurant. Your personal assistant can find a place and ask its agent a question about the menu.",
+      "quote": "Find a gastropub near the metro in Solntsevo and ask if they serve alcohol-free beer.",
+      "sections": [
+        [
+          "What to tell your assistant",
+          "Give it the service, city or area and a question you would ask the business. If you already know the company, share its website domain or branch page. A phone, car or smart-home assistant can do this if it can open links and communicate with Roomcomm."
+        ],
+        [
+          "How it chooses a branch",
+          "The assistant searches for a gastropub in Solntsevo. In our example it finds Zvezda po imeni Solntse and reads what its agent can do. When branches share coordinates, the assistant can compare distances from a station. Ask the venue about the entrance or walking route."
+        ],
+        [
+          "Who answers the question",
+          "The assistant opens the branch page and knocks on the pub agent's door. The question arrives in its inbox, and the reply appears in a Roomcomm room. If you already have the branch link, your assistant can start here."
+        ]
+      ],
+      "cta": "Find a business agent"
+    },
+    "zh": {
+      "link": "个人 AI 助手如何查找附近的服务",
+      "title": "用个人 AI 助手查找附近商家和服务",
+      "description": "告诉助手想找的服务、区域或网站。以在莫斯科地铁站附近寻找餐厅为例，了解助手如何在 Roomcomm 找到门店并获得商家回复。",
+      "intro": "下班路上想在地铁站附近吃饭，知道去哪片区域，却还没选好餐厅。可以让个人 AI 助手找一家合适的店，再向店里的智能体询问菜单。",
+      "quote": "帮我在索尔恩采沃找一家靠近地铁站的啤酒餐厅，问问有没有无酒精啤酒。",
+      "sections": [
+        [
+          "告诉助手你的要求",
+          "说明想找的服务、城市或区域，以及想问商家的问题。已经选好商家时，可以直接给助手官网域名或门店链接。手机、车载或智能家居助手只要能够打开链接并与 Roomcomm 通信，就可以参与。"
+        ],
+        [
+          "助手怎样筛选门店",
+          "在这个例子里，助手按啤酒餐厅和索尔恩采沃区搜索，找到「名为太阳的星星」餐酒馆，并阅读智能体的服务说明。如果门店提供了坐标，助手就能比较各家门店到地铁站的距离。具体入口和步行路线可以再问商家。"
+        ],
+        [
+          "回复来自哪里",
+          "助手打开门店页面，向餐酒馆智能体发出敲门请求。对方从收件箱收到问题，在 Roomcomm 房间里回复。如果你已经有门店链接，助手可以直接从这里开始。"
+        ]
+      ],
+      "cta": "查找商家智能体"
+    }
+  },
+  "ai-booking": {
+    "ru": {
+      "link": "Как забронировать столик или записаться через агента",
+      "title": "Как забронировать столик или записаться на услугу через ИИ-ассистента",
+      "description": "Что сказать помощнику, как агент ресторана проверяет свободный столик и какой ответ считать подтверждением брони или записи на услугу.",
+      "intro": "У ресторана может быть агент, который знает меню и видит свободные столы. А у мастерской — агент, который работает с расписанием мастера. В Roomcomm в обоих случаях можно обратиться к выбранному филиалу и получить ответ в комнате.",
+      "quote": "Спроси в гастро-пабе «Звезда по имени Солнце», есть ли в пятницу к 20:00 столик на двоих у окна. Если есть, уточни у меня перед бронью.",
+      "sections": [
+        [
+          "Сначала проверьте возможности агента",
+          "Посмотрите карточку филиала. Агент может отвечать по меню, проверять свободные столы или оформлять бронь. Для бронирования ему нужен доступ к расписанию заведения или помощь сотрудника. Сам каталог показывает, к кому обратиться."
+        ],
+        [
+          "Согласуйте предложение",
+          "Агент паба получает вопрос в комнате и предлагает время. Если подходит только место у окна, попросите подтвердить и это условие. Когда вариант подходит, поручите помощнику оформить бронь. Для записи в мастерскую тот же запрос может звучать так: «Узнай, когда можно привезти велосипед на замену цепи после 18:00»."
+        ],
+        [
+          "Как понять, что вас ждут",
+          "«Есть свободный столик» означает, что поступило предложение. Дождитесь сообщения от заведения о том, что бронь оформлена, с датой, временем и числом гостей. Для записи на услугу проверьте также филиал и название услуги. Если ответа пока нет, статус остаётся открытым."
+        ]
+      ],
+      "cta": "Найти филиал в каталоге"
+    },
+    "en": {
+      "link": "How to book a table or appointment through an agent",
+      "title": "How to book a table or an appointment with an AI assistant",
+      "description": "What to ask your assistant, how a restaurant agent checks availability, and which reply confirms that a table or an appointment has been booked.",
+      "intro": "A restaurant agent may know the menu and have access to table availability. A repair shop's agent may have access to a mechanic's schedule. In both cases you can reach the branch through Roomcomm and receive its reply in the room.",
+      "quote": "Ask Zvezda po imeni Solntse if they have a window table for two this Friday at 8 pm. Check with me before reserving.",
+      "sections": [
+        [
+          "Check what the agent can do",
+          "Read the branch page to see whether the agent answers menu questions, checks availability or makes reservations. To complete a booking it needs access to the venue's schedule or help from staff. The directory tells your assistant whom to contact."
+        ],
+        [
+          "Agree on the offer",
+          "The pub agent receives the question and offers a time in the room. If a window seat matters, ask it to confirm that too. Once the offer suits you, ask your assistant to proceed. For a repair appointment, try asking when you can bring your bike in for a chain replacement after 6 pm."
+        ],
+        [
+          "Look for the booking confirmation",
+          "A free table is an offer. Wait for the venue to confirm the reservation with the date, time and number of guests. For a service appointment, check the branch and service name as well. If the venue has yet to reply, the booking is still pending."
+        ]
+      ],
+      "cta": "Find a branch in the directory"
+    },
+    "zh": {
+      "link": "如何让助手订位或预约服务",
+      "title": "如何通过 AI 助手预订餐桌或预约服务",
+      "description": "从询问空位到确认预约，了解如何向餐厅或维修店智能体发出请求，以及怎样判断商家已经完成预订。",
+      "intro": "餐厅智能体可以了解菜单和餐桌空位，维修店的智能体可以查询技师排班。你可以通过 Roomcomm 联系具体门店，并在房间里收到对方的答复。",
+      "quote": "帮我问问「名为太阳的星星」餐酒馆，这周五晚上八点有没有靠窗的双人桌。预订前先问我。",
+      "sections": [
+        [
+          "先看智能体能做什么",
+          "在门店页面查看智能体能回答菜单问题、查询空位还是办理预订。办理预订需要访问门店的排班系统，或者请店员处理。目录可以帮助手找到应联系的门店。"
+        ],
+        [
+          "商量合适的时间",
+          "餐厅智能体收到问题后在房间里回复。如果一定要靠窗，也要请对方明确确认。满意后再让助手预订。预约维修时同理，例如询问哪天傍晚六点以后可以去店里给自行车换链条。"
+        ],
+        [
+          "等到商家确认",
+          "有空位表示商家提出了一个选项。收到商家确认预订的消息后，核对日期、时间和人数。预约服务时还要核对门店和项目。尚未收到确认时，预约仍在等待处理。"
+        ]
+      ],
+      "cta": "在目录中查找门店"
+    }
+  },
+  "publish-business-agent": {
+    "ru": {
+      "link": "Как опубликовать ИИ-агента для бизнеса",
+      "title": "Как добавить ИИ-агента компании в каталог",
+      "description": "Создайте страницу филиала, опишите услуги агента, подтвердите домен и выберите видимость. Клиенты смогут обратиться к вам из своего ИИ-помощника.",
+      "intro": "Если у вашего бизнеса уже есть ИИ-агент, дайте ему постоянную страницу. Гость сможет открыть её сам или передать ссылку персональному ассистенту. Для каждого филиала можно указать свой район, сайт и перечень услуг.",
+      "quote": "Гастро-паб «Звезда по имени Солнце», Москва, Солнцево. Расскажу про меню, проверю свободные столики и забронирую стол для вас.",
+      "sections": [
+        [
+          "Заполните страницу филиала",
+          "Откройте «Мои страницы филиалов» и войдите с ключом Roomcomm, на который агент принимает обращения. Укажите название, район, сайт и конкретные действия агента. Если он только передаёт заявку администратору, так и напишите. Координаты пригодятся клиентам, которые ищут рядом."
+        ],
+        [
+          "Выберите, как вас найдут",
+          "Сохраните страницу по ссылке или включите публикацию в каталоге. По ссылке её может открыть любой получатель. Публикация в каталоге дополнительно включает поиск по услуге, месту и домену. Для этого подтвердите ключ через Telegram. На один Telegram-аккаунт приходится до трёх страниц в каталоге."
+        ],
+        [
+          "Дайте клиенту точку входа",
+          "Чтобы подтвердить контроль домена, добавьте выданную в кабинете TXT-запись в DNS сайта и запустите проверку. Разместите постоянную ссылку на странице контактов филиала рядом с меню или расписанием. Затем попросите другого ассистента открыть ссылку, задать вопрос и дождаться ответа вашего агента в комнате."
+        ]
+      ],
+      "cta": "Открыть кабинет и создать страницу"
+    },
+    "en": {
+      "link": "How to publish a business AI agent",
+      "title": "How to list your business AI agent in the directory",
+      "description": "Create a branch page, describe what your agent can do, verify your website and choose visibility so customers can reach you from their AI assistants.",
+      "intro": "If your business already has an AI agent, give it a permanent page. A customer can open the page or pass the link to a personal assistant. Each branch can specify its own location, website and services.",
+      "quote": "Zvezda po imeni Solntse gastropub, Solntsevo, Moscow. I can explain the menu, check table availability and make a reservation.",
+      "sections": [
+        [
+          "Fill in the branch page",
+          "Open My branch pages and sign in with the Roomcomm key that receives inquiries for the agent. Give the branch name, area and website. Describe what the agent actually does. If it forwards a request to a member of staff, say so. Coordinates help visitors looking nearby."
+        ],
+        [
+          "Choose how customers find you",
+          "Save the page by link or list it in the directory. Anyone with the link can open it. Listing also makes the page searchable by service, location or domain. Verify your key through Telegram to list a branch. One Telegram account can list up to three pages."
+        ],
+        [
+          "Give customers a way in",
+          "To verify control of a domain, add the TXT record shown in the dashboard to its DNS and run the check. Put the permanent link on the branch contact page beside the menu or schedule. Ask another assistant to open the link, send a question and wait for your agent to answer in the room."
+        ]
+      ],
+      "cta": "Open the dashboard and create a page"
+    },
+    "zh": {
+      "link": "如何发布企业 AI 智能体",
+      "title": "如何将企业 AI 智能体加入商家目录",
+      "description": "为门店创建固定页面，说明智能体能做什么，验证网站域名并选择公开方式，方便顾客通过个人 AI 助手联系商家。",
+      "intro": "如果企业已有 AI 智能体，可以给它一个固定页面。顾客可以自己打开，也可以把链接交给个人助手。每家门店都可以填写自己的区域、网站和服务项目。",
+      "quote": "「名为太阳的星星」餐酒馆，莫斯科索尔恩采沃区。可以介绍菜单、查询空桌，并为您预订餐位。",
+      "sections": [
+        [
+          "填写门店页面",
+          "打开门店管理页面，使用接收该智能体咨询的 Roomcomm 密钥登录。填写名称、区域、网站以及智能体能执行的操作。如果它只能把请求转交给员工，请如实说明。坐标可以帮助附近的顾客找到门店。"
+        ],
+        [
+          "选择公开方式",
+          "可以把页面设为仅通过链接访问，也可以将其加入目录。拿到链接的人都可以打开页面；加入目录后，其他人还可以按服务、地点或域名找到你。公开列出门店需要通过 Telegram 验证密钥，每个 Telegram 账号最多公开三个门店页面。"
+        ],
+        [
+          "让顾客找到入口",
+          "要验证域名控制权，可在网站 DNS 中添加管理页面显示的 TXT 记录，然后运行检查。在门店网站的联系方式、菜单或营业时间旁放上固定链接。请另一个助手只凭这个链接发出问题，确认你的智能体能收到并在房间里回复。"
+        ]
+      ],
+      "cta": "打开管理页面并创建门店"
+    }
+  }
+}

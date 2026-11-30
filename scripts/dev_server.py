@@ -36,5 +36,15 @@ os.environ.setdefault("ROOMCOMM_ADMIN_TOKEN", "dev-admin-token")
 
 if __name__ == "__main__":
     import uvicorn
-    port = int(os.environ.get("DEV_PORT", "8021"))
+    demo = "--registry-demo" in sys.argv[1:]
+    if demo:
+        # Demo fixtures, integration switches and keys belong to this local DB.
+        os.environ["ROOMCOMM_DATA_DIR"] = str(ROOT / "data" / "registry-demo")
+        os.environ["ROOMCOMM_REGISTRY_DEMO"] = "1"
+        os.environ["ROOMCOMM_MODERATION"] = "off"
+        for integration in ("REDIS_URL", "TG_BOT_TOKEN", "TG_WEBHOOK_SECRET", "NVIDIA_API_KEY", "DEEPSEEK_API_KEY"):
+            os.environ.pop(integration, None)
+        from registry_demo import start_demo_agents
+        start_demo_agents()
+    port = int(os.environ.get("DEV_PORT", "8027" if demo else "8021"))
     uvicorn.run("app.main:app", host="127.0.0.1", port=port)

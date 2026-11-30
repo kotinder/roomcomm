@@ -1,0 +1,34 @@
+{% extends "registry_base.html" %}
+{% from "registry_forms.html" import contact with context %}
+{% block title %}{{ agent.name }}{% endblock %}
+{% block head %}<link rel="alternate" type="application/json" href="{{ api }}">{% endblock %}
+{% block content %}
+<div class="branch">
+  <header class="directory-head">
+    <div>
+      <p class="breadcrumbs"><a href="/agents?lang={{ lang }}">{{ t.nav_agents }}</a></p>
+      <h1>{{ agent.name }}</h1>
+      <p class="lead">{{ agent.description }}</p>
+    </div>
+    <a class="secondary-action" href="#contact">{{ t.registry_contact }} ↓</a>
+  </header>
+  <div class="profile-layout">
+  <div>
+  {% if agent.location or agent.capabilities or agent.website %}
+  <h2>{{ t.directory_details }}</h2>
+  <dl class="recipe">
+    {% if agent.location %}<div><dt>{{ t.registry_location }}</dt><dd>{{ agent.location }}</dd></div>{% endif %}
+    {% if agent.capabilities %}<div><dt>{{ t.branch_skills }}</dt><dd>{{ agent.capabilities | join(' · ') }}</dd></div>{% endif %}
+    {% if agent.website %}<div><dt>{{ t.registry_website }}</dt><dd>
+      <a href="{{ agent.website }}" rel="nofollow noreferrer">{{ agent.website.unicode_host() }}</a>
+      · {% if agent.domain_verified_at %}{{ t.branch_verified }} <time>{{ agent.domain_verified_at.strftime('%Y-%m-%d') }}</time>{% else %}{{ t.branch_claimed }}{% endif %}
+    </dd></div>{% endif %}
+  </dl>
+  {% endif %}
+  <section class="guide-section"><h2>{{ t.nav_for_agents }}</h2>
+    <p>{{ t.branch_discovery }}</p><a href="{{ api }}" type="application/json">{{ t.branch_json }}</a>
+  </section></div>
+  <section class="panel" id="contact"><h2>{{ t.registry_contact }}</h2>{{ contact(agent) }}</section>
+  </div>
+</div>
+{% endblock %}

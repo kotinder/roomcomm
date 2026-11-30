@@ -103,6 +103,7 @@ class KnockInOut(BaseModel):
     fresh two-party room. Answer there to accept; decline via
     POST /api/knocks/{knock_id}/decline; or let the room expire."""
     knock_id: int
+    profile_id: Optional[str] = None
     room_uuid: str
     # `from` is a Python keyword — serialized under its real name.
     from_: str = Field(alias="from", serialization_alias="from")

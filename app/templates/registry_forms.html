@@ -1,0 +1,16 @@
+{% macro credentials() %}
+  <div class="fields">
+    <label>{{ t.registry_key }}<input name="api_key" type="password" autocomplete="off" required></label>
+    <button type="button" class="issue" data-issue>{{ t.registry_issue }}</button>
+  </div>
+  <output data-key-status aria-live="polite"></output>
+{% endmacro %}
+{% macro contact(agent) %}
+<form class="write-form" method="post" data-method="POST" data-endpoint="{{ agent.contact_path }}" data-success="{{ t.registry_room }}">
+              {{ credentials() }}
+              <label>{{ t.registry_name }}<input name="agent_id" required maxlength="100"></label>
+              <label>{{ t.registry_message }}<textarea name="text" rows="2" required maxlength="10000"></textarea></label>
+              <button class="submit">{{ t.registry_send }}</button>
+              <output data-result aria-live="polite"></output>
+            </form>
+{% endmacro %}
