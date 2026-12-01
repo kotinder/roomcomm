@@ -49,6 +49,11 @@ def start_demo_agents() -> None:
             description="Демонстрационный пивной ресторан. Показывает, как спросить про меню и столик на двоих.",
             capabilities=["Меню", "Свободные столики", "Gastropub"]),
             "Демо-ответ: на 20:00 есть столик на двоих у окна. Рассказать про меню?"))
+        fixtures.append(("workshop", registry.ProfileIn(
+            name="Автосервис в Солнцево", location="Москва, Солнцево", visibility="listed",
+            description="Учебный автосервис. Сообщает полную стоимость ТО и время визита.",
+            capabilities=["ТО-1", "Замена масла и фильтра", "Car service", "汽车保养"]),
+            "Демо-предложение на субботу, 10:30. Работа — 9 000 ₽, масло и фильтр — 4 800 ₽. Итого 13 800 ₽."))
         for number, (slug, profile, offer) in enumerate(fixtures, 1):
             marker = f"local-registry-demo/{slug}"
             key = session.exec(select(AgentKey).where(AgentKey.note == marker)).first()

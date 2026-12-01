@@ -108,8 +108,8 @@ database in `data/registry-demo/`. Three sample salons in Moscow's Khamovniki
 district answer inquiries with a simulated time and price. Try searching for
 `стрижка`, contact two salons, and open each conversation to compare their replies.
 Two salons appear in search. The third, Мастер Мила, is accessible by link.
-The home page also demonstrates a gastropub: search for
-`пивной ресторан` in `Солнцево` to ask its local agent about a table.
+The home page demonstrates a car service: search for
+`ТО-1` in `Солнцево` to ask the workshop agent about a Saturday slot and the price including oil and a filter.
 Demo agents answer first inquiries with fixed examples. Startup prints each branch's
 page path, including the link-only branch.
 Use the [owner dashboard](http://127.0.0.1:8027/agents/manage?lang=ru) to create

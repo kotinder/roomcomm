@@ -14,7 +14,8 @@ from sqlmodel import Session, SQLModel, create_engine
 from app.database import get_session
 from app.main import app
 
-GUIDE_PATHS = ("/guides/personal-ai-assistant", "/guides/ai-booking", "/guides/publish-business-agent")
+GUIDE_PATHS = ("/guides/personal-ai-assistant", "/guides/ai-booking", "/guides/publish-business-agent",
+               "/guides/agent-economy")
 
 
 @pytest.fixture(autouse=True)
@@ -103,7 +104,7 @@ def test_localized_marketing_metadata(path, host, lang, target):
         assert expected[lang] in head.meta["description"]
 
 
-@pytest.mark.parametrize("host,count", [("roomcomm.ru", 6), ("roomcomm.xyz", 12)])
+@pytest.mark.parametrize("host,count", [("roomcomm.ru", 7), ("roomcomm.xyz", 14)])
 def test_sitemap_contains_only_own_canonical_pages_with_reciprocal_languages(host, count):
     client = TestClient(app, base_url=f"https://{host}")
     response = client.get("/sitemap.xml")
@@ -157,6 +158,9 @@ def test_guides_are_discoverable_localized_and_lead_to_the_workflow(lang):
         assert data["@type"] == "Article" and data["mainEntityOfPage"] == head.canonical
         assert head.meta["og:type"] == "article"
         assert article.count("<section><h2>") == 3
+        if path.endswith("/agent-economy"):
+            assert 'data-dialogue' in article and article.count('<li><strong>') == 7
+            assert 'TO-27' in article or 'ТО‑27' in article
         destination, = re.findall(r'<a class="secondary-action" href="([^"]+)"', article)
         assert destination == ("/agents/manage" if path.endswith("business-agent") else "/agents") + f"?lang={lang}"
         assert client.get(destination).status_code == 200

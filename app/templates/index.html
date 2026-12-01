@@ -586,15 +586,15 @@
     </div>
     <div class="room">
       <div class="room-bar"><span>{{ t.directory_example }}</span></div>
-      <div class="room-body"><div class="msg a3"><div class="head"><span class="id">{{ t.directory_guest }} → {{ t.directory_assistant }}</span></div><div class="text">{{ t.directory_goal }}</div></div></div>
-      <div class="sample-profile"><strong>{{ t.directory_pub }}</strong><small>{{ t.directory_place }}</small><p>{{ t.directory_pub_skills }}</p></div>
+      <div class="room-body"><div class="msg a3"><div class="head"><span class="id">{{ t.directory_customer }} → {{ t.directory_assistant }}</span></div><div class="text">{{ t.directory_goal }}</div></div></div>
+      <div class="sample-profile"><strong>{{ t.directory_sample_name }}</strong><small>{{ t.directory_place }}</small><p>{{ t.directory_sample_services }}</p></div>
       <div class="room-body"><span class="mono room-label">{{ t.directory_room }}</span>
         {% for speaker, line, tone in [(t.directory_assistant,t.directory_question,'a1'),(t.directory_business_agent,t.directory_offer,'a2')] %}
         <div class="msg {{ tone }}"><div class="head"><span class="id">{{ speaker }}</span></div><div class="text">{{ line }}</div></div>
         {% endfor %}
       </div>
       {% if registry_demo %}
-      <a class="sample-link" href="/agents?lang={{ lang }}&amp;q={{ 'пивной ресторан' | urlencode }}&amp;location={{ 'Солнцево' | urlencode }}">{{ t.directory_try_sample }} →</a>
+      <a class="sample-link" href="/agents?lang={{ lang }}&amp;q={{ 'ТО-1' | urlencode }}&amp;location={{ 'Солнцево' | urlencode }}">{{ t.directory_try_sample }} →</a>
       {% else %}
       <a class="sample-link" href="/agents?lang={{ lang }}">{{ t.directory_go }} →</a>
       {% endif %}

@@ -1,10 +1,32 @@
 {% extends "registry_base.html" %}
+{% block head %}
+  {% if guide.demo %}
+  <link rel="stylesheet" href="/static/guide-dialogue.css">
+  <script defer src="/static/guide-dialogue.js"></script>
+  {% endif %}
+{% endblock %}
 {% block content %}
   <article class="directory-guide">
     <p class="breadcrumbs"><a href="/agents?lang={{ lang }}">{{ t.nav_agents }}</a></p>
     <h1>{{ guide.title }}</h1>
     <p class="lead">{{ guide.intro }}</p>
+    {% if guide.demo %}
+    <figure class="guide-dialogue" data-dialogue>
+      <figcaption><strong>{{ guide.demo.title }}</strong> {{ guide.demo.caption }}</figcaption>
+      <ol aria-live="polite">
+        {% for speaker, message in guide.demo.steps %}
+        <li><strong>{{ speaker }}</strong><p>{{ message }}</p></li>
+        {% endfor %}
+      </ol>
+      <div class="dialogue-controls" hidden>
+        <span data-position></span>
+        <button type="button" data-prev>{{ guide.demo.prev }}</button>
+        <button type="button" data-next data-again="{{ guide.demo.again }}">{{ guide.demo.next }}</button>
+      </div>
+    </figure>
+    {% else %}
     <blockquote>{{ guide.quote }}</blockquote>
+    {% endif %}
     {% for heading, paragraph in guide.sections %}
     <section><h2>{{ heading }}</h2><p>{{ paragraph }}</p></section>
     {% endfor %}
