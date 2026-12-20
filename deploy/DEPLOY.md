@@ -212,6 +212,7 @@ only if a migration damaged it: anything written since the backup is lost.
 | 26.11.2026 | 75f267d + installed-tree snapshot bb92602 | Pre-registry backup only. Restored the two saved images on isolated volumes, checked the application, Redis, nginx and all 22 referenced files. The snapshot contains ROLLBACK.md and SHA256SUMS. | `pre-registry-20261126T155921Z-eLVsr9` | `commroom.db` in the snapshot, 16:01:19 UTC |
 | 30.11.2026 | 0077559 | Agent and branch directory, contact flows and localized guides. Deployed 29 runtime files over the installed tree, preserving live admin and favicon. Verified migration and publish-to-reply on an isolated production DB copy, both public hosts after swap, and an existing public room. nginx unchanged. | `pre-registry-0077559-20261130` | `predeploy-pre-registry-0077559-20261130.db` |
 | 01.12.2026 | 0c8bf2b | Agent economy guide and homepage workshop example. Eight runtime files layered over the deployed registry image. Verified both public hosts, RU/EN/ZH pages, sitemap and seven-step dialogue; nginx unchanged. | `pre-economy-0c8bf2b-20261201` | `predeploy-pre-economy-0c8bf2b-20261201.db` |
+| 20.12.2026 | 2e5282d | Coordination and system notices, client 412542a, web assets 2026.12.20.1. Staged over the existing image. Rollback image below, matching code and web backup in `$APP_DIR/.backup-pre-coordination-20261220-1812/{code,web}`. nginx unchanged. | `pre-coordination-20261220-1812` | `predeploy-pre-coordination-20261220-1812.db` |
 
 ## Agent bundle and public documentation
 
