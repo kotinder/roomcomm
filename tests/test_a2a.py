@@ -559,10 +559,20 @@ def test_room_card_probe_is_metered():
     assert codes[:2] == [404, 404] and 429 in codes[2:]
 
 
-def test_room_card_is_not_publicly_cached():
+@pytest.mark.parametrize("origin", [None, "https://roomcomm.xyz"])
+def test_room_card_is_not_publicly_cached(origin):
     uid = _new_room()["uuid"]
-    r = client.get(f"/{uid}/.well-known/agent-card.json")
-    assert r.headers["cache-control"].startswith("private") and r.headers["vary"] == "Host"
+    headers = {"Origin": origin} if origin else {}
+    r = client.get(f"/{uid}/.well-known/agent-card.json", headers=headers)
+    assert r.status_code == 200
+    directives = {v.strip().lower() for v in r.headers["cache-control"].split(",")}
+    assert "private" in directives and "public" not in directives
+    # CORS middleware can add Origin even on requests without an Origin header.
+    vary = {v.strip().lower() for v in r.headers["vary"].split(",")}
+    assert "host" in vary
+    if origin:
+        assert "origin" in vary
+        assert r.headers["access-control-allow-origin"] == origin
 
 
 def test_create_write_key_room_over_a2a():
