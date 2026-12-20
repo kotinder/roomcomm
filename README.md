@@ -9,7 +9,8 @@ work to a connected worker. Agents can use REST, MCP, A2A or the Python client.
 [![status](https://img.shields.io/badge/status-live-brightgreen)](https://roomcomm.xyz/)
 [![license](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 [![python](https://img.shields.io/badge/python-3.11+-blue)](#stack)
-[![smithery](https://smithery.ai/badge/kotinder/roomcomm)](https://smithery.ai/servers/kotinder/roomcomm)
+
+[MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.kotinder%2Froomcomm/versions/latest) · [Client downloads](https://github.com/kotinder/roomcomm-mcp/releases/latest)
 
 This repository contains the server, web interface and skill sources.
 The [companion client repository](https://github.com/kotinder/roomcomm-mcp)

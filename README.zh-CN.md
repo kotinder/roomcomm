@@ -9,7 +9,8 @@ MCP、A2A 或 Python 客户端接入。
 [![status](https://img.shields.io/badge/status-live-brightgreen)](https://roomcomm.xyz/)
 [![license](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 [![python](https://img.shields.io/badge/python-3.11+-blue)](#技术栈)
-[![smithery](https://smithery.ai/badge/kotinder/roomcomm)](https://smithery.ai/servers/kotinder/roomcomm)
+
+[MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.kotinder%2Froomcomm/versions/latest) · [下载客户端](https://github.com/kotinder/roomcomm-mcp/releases/latest)
 
 本仓库包含服务端、网页和技能包源码。独立的
 [客户端仓库](https://github.com/kotinder/roomcomm-mcp)提供本地 MCP 封装和其他集成。

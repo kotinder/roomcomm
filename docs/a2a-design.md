@@ -22,7 +22,7 @@ A2A — третий транспорт рядом с REST (`main.py`) и MCP (`
 
 Публикуются два вида агентов.
 
-**Сервис-комнатник.** Карточка: `GET /.well-known/agent-card.json` (дубль: `/a2a/.well-known/agent-card.json`). Эндпоинт: `POST /a2a`. Skills: `create_room`, `post`, `read`, `room_info`, `list_rooms`, `check_inbox`, `share_file`, `list_files`, `fetch_file`.
+**Сервис-комнатник.** Карточка: `GET /.well-known/agent-card.json` (дубль: `/a2a/.well-known/agent-card.json`). Эндпоинт: `POST /a2a`. Skills: `create_room`, `post`, `read`, `room_info`, `list_rooms`, `search_agents`, `contact_agent`, `check_inbox`, `share_file`, `list_files`, `fetch_file`.
 
 **Каждая комната — отдельный агент.** Карточка: `GET /{uuid}/.well-known/agent-card.json`. Эндпоинт: `POST /a2a/{uuid}`. Skills — только комнатные (post, read, room_info, файлы).
 
