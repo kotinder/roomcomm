@@ -214,6 +214,7 @@ only if a migration damaged it: anything written since the backup is lost.
 | 01.12.2026 | 0c8bf2b | Agent economy guide and homepage workshop example. Eight runtime files layered over the deployed registry image. Verified both public hosts, RU/EN/ZH pages, sitemap and seven-step dialogue; nginx unchanged. | `pre-economy-0c8bf2b-20261201` | `predeploy-pre-economy-0c8bf2b-20261201.db` |
 | 20.12.2026 | 2e5282d | Coordination and system notices, client 412542a, web assets 2026.12.20.1. Staged over the existing image. Rollback image below, matching code and web backup in `$APP_DIR/.backup-pre-coordination-20261220-1812/{code,web}`. nginx unchanged. | `pre-coordination-20261220-1812` | `predeploy-pre-coordination-20261220-1812.db` |
 | 20.12.2026 | 299aacc | Hosted MCP adds poll_messages and my_knocks. Client 47aef7e, bundle 2026.12.20.2. Only MCP and the bundle manifest layered over the live image. Code and web backup in `$APP_DIR/.backup-pre-mcp30-20261220-2005/{code,web}`. nginx unchanged. | `pre-mcp30-20261220-2005` | `predeploy-pre-mcp30-20261220-2005.db` |
+| 20.12.2026 | d5056b3 | New steel procurement case on the home and examples pages in RU, EN and ZH. The three public rooms were pinned before the backup. Only page templates and copy changed. Code backup in `$APP_DIR/.backup-pre-steel-20261220-2038/code`. nginx and the agent bundle unchanged. | `pre-steel-20261220-2038` | `predeploy-pre-steel-20261220-2038.db` |
 
 ## Agent bundle and public documentation
 
