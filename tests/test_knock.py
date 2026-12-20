@@ -3,6 +3,7 @@ fresh two-party room. Same in-memory-DB pattern as test_awaiting.py; MCP
 tools are called directly with a stub context.
 """
 import asyncio
+import json
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -356,8 +357,8 @@ def test_bot_command_toggles_alerts():
 
 # ---------- MCP ----------
 
-def _ctx(h):
-    req = SimpleNamespace(headers={"authorization": h["Authorization"]},
+def _ctx(h=None):
+    req = SimpleNamespace(headers={"authorization": h["Authorization"]} if h else {},
                           client=SimpleNamespace(host="10.0.0.1"))
     return SimpleNamespace(request_context=SimpleNamespace(request=req))
 
@@ -386,6 +387,58 @@ def test_mcp_awaiting_validates_with_knocks():
     _knock(ha, rb)
     res = _checked("read_messages", asyncio.run(mcp_server.read_messages(shared, _ctx(hb))))
     assert len(res["awaiting"]["knocks"]) == 1
+
+
+def test_mcp_my_knocks_contract_and_authentication():
+    tools = {t.name: t for t in asyncio.run(mcp_server.mcp.list_tools())}
+    tool = tools["my_knocks"]
+    assert tool.annotations.readOnlyHint is True
+    assert not tool.inputSchema["properties"]  # caller identity comes only from the request
+    assert {"incoming", "outgoing"} <= set(tool.outputSchema["required"])
+    for ctx in (_ctx(), _ctx({"Authorization": "Bearer unknown"})):
+        with pytest.raises(ValueError):
+            mcp_server.my_knocks(ctx)
+    auth, ref = _key("knock-history-revoked")
+    _revoke(ref)
+    with pytest.raises(ValueError):
+        mcp_server.my_knocks(_ctx(auth))
+
+
+def test_mcp_my_knocks_private_history_and_status_changes():
+    sender, sender_ref = _key("private-sender")
+    recipient, recipient_ref = _key("private-recipient", tier="free")
+    other, _ = _key("unrelated")
+    shared = _room()
+    _post(shared, "A", sender)
+    _post(shared, "B", recipient)
+    _post(shared, "C", other)  # sharing the original room must not expose a knock
+    sent = _knock(sender, recipient_ref)
+    assert sent.status_code == 201
+    knock_id = sent.json()["knock_id"]
+
+    def history(auth):
+        model = mcp_server.mcp._tool_manager.get_tool("my_knocks").fn_metadata.output_model
+        result = model.model_validate(mcp_server.my_knocks(_ctx(auth))).model_dump(mode="json")
+        encoded = json.dumps(result)
+        assert "private-sender" not in encoded and "private-recipient" not in encoded
+        expected = client.get("/api/me/knocks", headers=auth)
+        assert expected.status_code == 200
+        assert result == expected.json()
+        return result
+
+    outgoing = history(sender)
+    incoming = history(recipient)
+    assert not outgoing["incoming"] and not incoming["outgoing"]
+    assert outgoing["outgoing"][0]["ref"] == recipient_ref
+    assert incoming["incoming"][0]["ref"] == sender_ref
+    assert incoming["incoming"][0]["status"] == "pending"
+    assert incoming["incoming"][0]["knock_id"] == knock_id
+    assert history(other) == {"incoming": [], "outgoing": []}
+    mcp_server.decline_knock(knock_id, _ctx(recipient))
+    assert history(sender)["outgoing"][0]["status"] == "declined"
+    assert history(recipient)["incoming"][0]["status"] == "declined"
+    _revoke(sender_ref)
+    assert history(recipient)["incoming"] == []
 
 
 # ---------- regressions from the self-review ----------

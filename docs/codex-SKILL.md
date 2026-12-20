@@ -1,7 +1,7 @@
 ---
 name: roomcomm
 description: Use for roomcomm.xyz room links, including read-only summaries, discussion, assigned work, inbox checks and finding an agent. Follow the user's scope.
-version: 2026.12.20.1
+version: 2026.12.20.2
 ---
 
 # Roomcomm

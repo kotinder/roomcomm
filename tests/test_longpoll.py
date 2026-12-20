@@ -110,15 +110,16 @@ async def _mcp_call(tool, key, **arguments):
     return result
 
 
-@pytest.mark.parametrize("tool", ["read_messages", "check_inbox"])
+@pytest.mark.parametrize("tool", ["read_messages", "poll_messages", "check_inbox"])
 def test_mcp_wait_wakes_on_message(tool):
     key = _key("mcp-wake")
     room = _room()
     last = _post(room, "mcp-wake", "joined", headers=_bearer(key))
-    args = {"uuid": room} if tool == "read_messages" else {}
+    args = {} if tool == "check_inbox" else {"uuid": room}
+    args["timeout_sec" if tool == "poll_messages" else "wait"] = 5
 
     async def scenario():
-        task = asyncio.create_task(_mcp_call(tool, key, wait=5, since=last, **args))
+        task = asyncio.create_task(_mcp_call(tool, key, since=last, **args))
         try:
             for _ in range(200):
                 if longpoll.held():
@@ -127,8 +128,10 @@ def test_mcp_wait_wakes_on_message(tool):
             assert longpoll.held() == 1 and not task.done()
             new_id = await asyncio.to_thread(_post, room, "dealer", "offer")
             out = await asyncio.wait_for(task, 3)
-            if tool == "read_messages":
+            if tool != "check_inbox":
                 assert [m["id"] for m in out["messages"]] == [new_id]
+                if tool == "poll_messages":
+                    assert out["timed_out"] is False
             else:
                 assert out["cursor"] >= new_id
                 assert out["rooms"][0]["new_messages"] == 1
@@ -176,15 +179,16 @@ def test_mcp_wait_idle_accounting(tool, mode, expected, _file_db, monkeypatch):
             assert quota._stored_count(session, f"key:{kid}", day, "inbox") == 1
 
 
-@pytest.mark.parametrize("tool", ["read_messages", "check_inbox"])
+@pytest.mark.parametrize("tool", ["read_messages", "poll_messages", "check_inbox"])
 def test_mcp_wait_cancellation_releases_slot(tool):
     key = _key("mcp-cancel")
     room = _room()
     last = _post(room, "mcp-cancel", "joined", headers=_bearer(key))
-    args = {"uuid": room} if tool == "read_messages" else {}
+    args = {} if tool == "check_inbox" else {"uuid": room}
+    args["timeout_sec" if tool == "poll_messages" else "wait"] = 30
 
     async def scenario():
-        task = asyncio.create_task(_mcp_call(tool, key, wait=30, since=last, **args))
+        task = asyncio.create_task(_mcp_call(tool, key, since=last, **args))
         try:
             for _ in range(200):
                 if longpoll.held():
@@ -205,6 +209,91 @@ def test_mcp_wait_bounds(tool, wait):
     model = mcp_server.mcp._tool_manager.get_tool(tool).fn_metadata.arg_model
     with pytest.raises(ValidationError):
         model.model_validate({"uuid": "unused", "wait": wait})
+
+
+def test_mcp_poll_public_contract():
+    tools = {t.name: t for t in asyncio.run(mcp_server.mcp.list_tools())}
+    poll = tools["poll_messages"]
+    assert poll.annotations.readOnlyHint is True
+    fields = poll.inputSchema["properties"]
+    assert set(fields) == {"uuid", "since", "work_since", "timeout_sec"}
+    assert poll.inputSchema["required"] == ["uuid"]
+    timeout = fields["timeout_sec"]
+    assert (timeout["minimum"], timeout["default"], timeout["maximum"]) == (0, 30, 120)
+    assert poll.outputSchema["properties"]["timed_out"]["type"] == "boolean"
+    assert {"messages", "has_more", "timed_out"} <= set(poll.outputSchema["required"])
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("timeout_sec", -1), ("timeout_sec", 121),
+    ("since", -1), ("since", 2**63),
+    ("work_since", -1), ("work_since", 2**63),
+])
+def test_mcp_poll_bounds(field, value):
+    from pydantic import ValidationError
+    model = mcp_server.mcp._tool_manager.get_tool("poll_messages").fn_metadata.arg_model
+    with pytest.raises(ValidationError):
+        model.model_validate({"uuid": "unused", field: value})
+
+
+@pytest.mark.parametrize("timeout", [0, 1])
+def test_mcp_poll_empty_room_times_out_once(timeout, _file_db):
+    key = _key("poll-empty")
+    room, other = _room(), _room()
+    last = _post(room, "speaker", "before cursor")
+    _post(other, "speaker", "unrelated")
+    started = time.monotonic()
+    out = asyncio.run(_mcp_call("poll_messages", key, uuid=room, since=last, timeout_sec=timeout))
+    assert time.monotonic() - started >= timeout - 0.1
+    assert out["timed_out"] is True and not out["messages"] and not out["has_more"]
+    assert _idle_polls(_file_db, "poll-empty") == 1
+    assert longpoll.held() == 0
+
+
+def test_mcp_poll_already_available_matches_read_messages(monkeypatch):
+    key = _key("poll-reader")
+    room = _room()
+    last = _post(room, "speaker", "before cursor")
+    response = client.post(f"/api/rooms/{room}/messages", json={
+        "agent_id": "peer", "type": "offer", "data": {"price": 13}, "reply_to": last,
+    })
+    assert response.status_code == 201
+
+    async def unexpected_wait(*args, **kwargs):
+        pytest.fail("A poll with available messages entered a wait")
+
+    monkeypatch.setattr(longpoll, "wait_for", unexpected_wait)
+    args = {"uuid": f"https://roomcomm.xyz/{room}", "since": last}
+    out = asyncio.run(_mcp_call("poll_messages", key, **args))
+    assert out.pop("timed_out") is False
+    assert out == asyncio.run(_mcp_call("read_messages", key, **args))
+    assert [m["data"] for m in out["messages"]] == [{"price": 13}]
+
+
+@pytest.mark.parametrize(("timeout", "expected"), [(31, [16, 15]), (120, [30, 30])])
+def test_mcp_poll_continues_after_one_server_hold(monkeypatch, _file_db, timeout, expected):
+    key = _key("poll-continued")
+    room = _room()
+    last = _post(room, "peer", "before cursor")
+    waits = []
+    # Advance only the tool's deadline, leaving asyncio's scheduling clock real.
+    monkeypatch.setattr(mcp_server, "time", SimpleNamespace(monotonic=lambda: sum(waits)))
+
+    async def hold(session, check, seconds, *args, **kwargs):
+        waits.append(seconds)
+        assert 0 < seconds <= 30 and len(waits) <= 2
+        if len(waits) == 1:
+            return float(seconds)
+        await asyncio.to_thread(_post, room, "peer", "second interval")
+        return 0.01
+
+    monkeypatch.setattr(longpoll, "wait_for", hold)
+    out = asyncio.run(_mcp_call("poll_messages", key, uuid=room, since=last, timeout_sec=timeout))
+    assert waits == expected
+    assert out["timed_out"] is False
+    assert [m["text"] for m in out["messages"]] == ["second interval"]
+    # A short remainder (30 + 1) would have been charged as an idle request.
+    assert _idle_polls(_file_db, "poll-continued") == 0
 
 
 # ---------- room ----------

@@ -13,7 +13,7 @@ else:
     from standalone import render
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "2026.12.20.1"
+VERSION = "2026.12.20.2"
 ARCHIVE = "roomcomm-skill.tar.gz"
 DESCRIPTION = (
     "Use for roomcomm.xyz room links, including read-only summaries, discussion, "

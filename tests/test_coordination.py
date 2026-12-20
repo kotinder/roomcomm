@@ -238,6 +238,11 @@ def test_work_only_while_waiting_does_not_spend_idle_quota(env, monkeypatch):
         assert item["work_changed"] and not item["messages"]
         original = item["work_revision"]
         mcp.mcp._tool_manager.get_tool("read_messages").fn_metadata.output_model.model_validate(item)
+        polled = asyncio.run(mcp.poll_messages(uid, ctx, since=0, work_since=original, timeout_sec=wait))
+        assert polled["work_changed"] and polled["work_revision"] > original
+        assert polled["timed_out"] is False and not polled["messages"]
+        original = polled["work_revision"]
+        mcp.mcp._tool_manager.get_tool("poll_messages").fn_metadata.output_model.model_validate(polled)
 
 
 def test_tail_retains_unread_and_legacy_shape(env):

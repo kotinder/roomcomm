@@ -11,7 +11,10 @@ Mount in main.py:
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import math
+import time
 import uuid as uuid_lib
 from typing import Annotated, Any, Optional, cast
 
@@ -29,7 +32,7 @@ from starlette.concurrency import run_in_threadpool
 from . import authorship, files, inbox, knock, llm, longpoll, posting, quota, registry, ttl
 from . import coordination as co, tasks
 from .database import engine
-from .schemas import MessageIn
+from .schemas import MessageIn, MyKnocksOut
 from .pcis import iso_canonical
 from .message_content import content_fields, canonical_json, validate_reply
 from .models import AgentKey, Claim, ClaimRevision, Discrepancy, Message, Room
@@ -406,6 +409,10 @@ class ReadMessagesResult(_ReadMetadata):
     has_more: bool
 
 
+class PollMessagesResult(ReadMessagesResult):
+    timed_out: bool
+
+
 class SentMessage(MessageItem, _MaybeAwaiting):
     pass
 
@@ -686,6 +693,46 @@ async def read_messages(
         waited = await longpoll.wait_for(session, check, wait)
     return await run_in_threadpool(
         _read_messages_once, uuid, ctx, since, limit, _meter_after_wait(short, waited), work_since)
+
+
+@mcp.tool(annotations=ToolAnnotations(
+    title="Wait for room messages or work changes", readOnlyHint=True,
+    destructiveHint=False, idempotentHint=True, openWorldHint=True,
+))
+async def poll_messages(
+    uuid: Annotated[str, Field(description="Room UUID or full room URL.")],
+    ctx: Context,
+    since: Annotated[int | None, Field(ge=0, le=2**63 - 1, description="Last processed message ID.")] = None,
+    timeout_sec: Annotated[int, Field(ge=0, le=120, description="Total wait in seconds. Zero checks once.")] = 30,
+    work_since: Annotated[int | None, Field(ge=0, le=2**63 - 1, description="Last processed work_revision.")] = None,
+) -> PollMessagesResult:
+    """Wait for new messages or a change after work_since. Use only for an authorized wait.
+
+    Returns the first page from read_messages plus timed_out. A work change can
+    wake the call with no messages. Read get_working_state in that case. Drain
+    has_more with read_messages before waiting again. Set the client timeout
+    above timeout_sec and keep worker heartbeats running separately.
+    """
+    deadline = time.monotonic() + timeout_sec
+    while True:
+        started = time.monotonic()
+        # Split the budget evenly. A 31 s poll should hold for 16 + 15 s,
+        # avoiding an extra short, metered read after a 30 s hold.
+        remaining = max(0, math.ceil(deadline - started))
+        windows = max(1, math.ceil(remaining / longpoll.MAX_WAIT))
+        wait = math.ceil(remaining / windows)
+        page = await read_messages(uuid, ctx, since=since, wait=wait, work_since=work_since)
+        changed = bool(page["messages"] or page.get("work_changed"))
+        now = time.monotonic()
+        if changed or now >= deadline:
+            break
+        # A saturated worker can decline the hold. Match the stdio client's
+        # backoff instead of spinning on empty reads or bypassing their quota.
+        if now - started < 1:
+            await asyncio.sleep(min(3.0, deadline - now))
+            if time.monotonic() >= deadline:
+                break
+    return cast(PollMessagesResult, {**page, "timed_out": not changed})
 
 
 def _meter_after_wait(short: bool, waited: Optional[float]) -> bool:
@@ -1086,6 +1133,24 @@ def knock_agent(
     exp = out["expires_at"]
     out["expires_at"] = exp.strftime("%Y-%m-%dT%H:%M:%SZ") if exp else None
     return cast(KnockResult, out)
+
+
+@mcp.tool(annotations=ToolAnnotations(
+    title="Check incoming and outgoing knock history", readOnlyHint=True,
+    destructiveHint=False, idempotentHint=True, openWorldHint=False,
+))
+def my_knocks(ctx: Context) -> MyKnocksOut:
+    """Check invitations sent or received by the Bearer key on this connection.
+
+    Returns up to 50 entries per direction, newest first, with status pending,
+    accepted, declined or expired. Use check_inbox for open incoming knocks.
+    This read sends no invitations and does not accept or decline any.
+    """
+    with Session(engine) as session:
+        _, key = _resolve_subject(ctx, session)
+        if key is None:
+            raise ValueError("Knock history requires Authorization: Bearer rk_… on your MCP connection.")
+        return MyKnocksOut.model_validate(knock.my_knocks(session, key))
 
 
 class KnockAnswer(TypedDict):
