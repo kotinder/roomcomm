@@ -189,7 +189,8 @@ def heartbeat(s: Session, room: Room, key: AgentKey, body: Heartbeat) -> dict:
         if count >= INSTANCE_CAP:
             raise HTTPException(409, "Room instance limit reached. Reuse an existing instance ID.")
         i = Instance(room_uuid=room.uuid, instance_id=body.instance_id, key_id=key.id,
-                     agent_id=body.agent_id, role=body.role)
+                     agent_id=body.agent_id, role=body.role, has_context=body.has_context,
+                     capabilities=body.capabilities, status=body.status)
     if body.primary:
         if i.role != "worker":
             raise HTTPException(400, "Only workers can be primary")

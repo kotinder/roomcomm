@@ -151,7 +151,8 @@ def publish(session: Session, key: AgentKey | None, profile: ProfileIn, branch_i
     else:
         row = _owned_branch(session, owner, branch_id) if branch_id else primary
     if row is None:
-        row = AgentProfile(id=branch_id or str(uuid4()), owner_key_id=owner.id, is_primary=primary is None)
+        row = AgentProfile(id=branch_id or str(uuid4()), owner_key_id=owner.id, is_primary=primary is None,
+                           name=profile.name, description=profile.description)
     if profile.visibility == "listed":
         if owner.verified_telegram_id is None or owner.tier not in quota.PREMIUM_TIERS:
             raise RegistryError(403, "Directory publication requires a Telegram-verified key. "
