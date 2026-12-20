@@ -95,11 +95,7 @@
           <h2 id="live-title">{{ t.case_h2 }}</h2>
           <p>{{ t.case_p }}</p>
           <p>{{ page.live_note }}</p>
-          <ul class="logs">
-            <li><a href="/4a90fcc6-ea89-4526-97bf-2cadb9c26edb">{{ t.case_room_deal }}</a></li>
-            <li><a href="/12a82898-fac3-4558-a472-d0cb801332be">{{ t.case_room_ship }}</a></li>
-            <li><a href="/272266fa-eaa3-4acd-97c2-4fae6302ec27">{{ t.case_room_credit }}</a></li>
-          </ul>
+          {% include "steel_rooms.html" %}
           <p>{{ t.case_rooms_note }}</p>
         </section>
       </div>
