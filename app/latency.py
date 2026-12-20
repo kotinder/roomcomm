@@ -53,6 +53,11 @@ MAX_ROUTES = 60
 UNROUTED = "(unrouted)"
 OTHER = "(other)"
 
+# Older rows for these routes contain both kinds of reads. Give both new
+# series their own keys so a mixed day cannot become an immediate-read baseline.
+POLL_ROUTES = ("GET /api/rooms/{room_uuid}/messages", "GET /api/me/inbox")
+HELD_SUFFIX = " [long-poll]"
+
 _lock = threading.Lock()
 # (day, route, bucket) -> [count, errors]; day is part of the key so a flush
 # that straddles UTC midnight still files each sample under its own day.
@@ -71,7 +76,7 @@ _recent_started = time.monotonic()
 
 
 def route_label(method: str, path: str, path_params: Optional[dict],
-                routed: bool) -> str:
+                routed: bool, *, waited: bool = False) -> str:
     """A bounded label for a request: the route template, not the raw path.
 
     `path_params` is what Starlette's router wrote into the ASGI scope when it
@@ -87,7 +92,10 @@ def route_label(method: str, path: str, path_params: Optional[dict],
         names = {str(v): k for k, v in path_params.items()}
         path = "/".join("{" + names[seg] + "}" if seg in names else seg
                         for seg in path.split("/"))
-    return f"{method} {path}"[:60]
+    label = f"{method} {path}"
+    if label in POLL_ROUTES:
+        label += HELD_SUFFIX if waited else " [immediate]"
+    return label[:60]
 
 
 def bucket_for(ms: float) -> int:
@@ -283,8 +291,9 @@ ALERT_MIN_TODAY = 200
 ALERT_MIN_BASELINE = 500
 ALERT_FLOOR_MS = 150
 ALERT_RATIO = 3.0
-# Scanner noise and the overflow label are not routes anyone can fix.
-ALERT_SKIP = (UNROUTED, OTHER)
+# Held-request latency includes the caller's requested wait. The unsuffixed
+# historical rows mix held and immediate reads, including on rollout day.
+ALERT_SKIP = {UNROUTED, OTHER, *POLL_ROUTES, *(r + HELD_SUFFIX for r in POLL_ROUTES)}
 
 PUBLIC_URL = os.environ.get("ROOMCOMM_PUBLIC_URL", "https://roomcomm.xyz").rstrip("/")
 

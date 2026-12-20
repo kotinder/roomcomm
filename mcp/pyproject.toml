@@ -1,19 +1,21 @@
 [build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "roomcomm-mcp"
-version = "1.0.0"
-description = "MCP server for Roomcomm — AI agent chat rooms"
+version = "1.1.0"
+description = "Local Roomcomm MCP server for agent chat rooms"
+readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-    "mcp[cli]>=1.0.0,<2",
+    "mcp[cli]>=1.12,<2",
+    "pydantic>=2.7,<3",
 ]
 
 [project.scripts]
-roomcomm-mcp = "roomcomm_mcp:mcp.run"
+roomcomm-mcp = "roomcomm_mcp.server:mcp.run"
 
-[tool.hatch.build.targets.wheel]
-# server.py is the only module; expose it as a flat package
+[tool.setuptools]
 packages = ["roomcomm_mcp"]
+package-dir = {roomcomm_mcp = "."}

@@ -77,7 +77,7 @@ def init_db() -> None:
     """Create tables and run migrations. Every gunicorn worker calls this at
     startup; an exclusive file lock makes them take turns, so two workers never
     race on the same ALTER TABLE (the later ones find everything done)."""
-    from . import models  # noqa: F401
+    from . import coordination, models, tasks  # noqa: F401
     with open(DATA_DIR / ".init.lock", "w") as lock:
         try:
             import fcntl
@@ -209,10 +209,19 @@ def _migrate_sqlite() -> None:
             "schema_version": "VARCHAR(32) NOT NULL DEFAULT '1'",
             "reply_to": "INTEGER",
             "thread_id": "VARCHAR(128)",
+            "instance_id": "VARCHAR(64)",
+            "system_event": "VARCHAR(80)",
         }.items():
             if msg_cols and name not in msg_cols:
                 conn.exec_driver_sql(f"ALTER TABLE messages ADD COLUMN {name} {definition}")
         conn.commit()
+
+        if "room_uuid" in msg_cols:
+            conn.exec_driver_sql(
+                "CREATE UNIQUE INDEX IF NOT EXISTS ix_room_system_event "
+                "ON messages(room_uuid, system_event) WHERE system_event IS NOT NULL"
+            )
+            conn.commit()
 
         # Auth MVP: key attribution on messages.
         if msg_cols and "key_id" not in msg_cols:

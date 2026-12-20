@@ -196,6 +196,9 @@ class Message(SQLModel, table=True):
     schema_version: str = Field(default="1", max_length=32)
     reply_to: Optional[int] = Field(default=None)
     thread_id: Optional[str] = Field(default=None, max_length=128)
+    instance_id: Optional[str] = Field(default=None, max_length=64)
+    # Set only by the internal release command. Never part of user-supplied content.
+    system_event: Optional[str] = Field(default=None, max_length=80)
     timestamp: datetime = Field(default_factory=utcnow)
     # Optional Ed25519 signature by the message author.
     # If present, signed bytes = text || timestamp_iso || room_uuid || (memory_root or "")

@@ -136,8 +136,10 @@ class _CarriesAwaiting(BaseModel):
     @model_serializer(mode="wrap")
     def _drop_empty_awaiting(self, handler):
         data = handler(self)
-        if isinstance(data, dict) and data.get("awaiting") is None:
-            data.pop("awaiting", None)
+        if isinstance(data, dict):
+            for name in ("awaiting", "work_changed", "work_revision", "has_older"):
+                if data.get(name) is None:
+                    data.pop(name, None)
         return data
 
 
@@ -244,6 +246,7 @@ class RoomInfoOut(BaseModel):
     message_count: int
     is_public: bool
     protocol_mode: str
+    write_policy: str = "open"
     # Whether the LLM arbiter is actually running for this room (premium mode
     # AND a provider key is configured server-side). last_extraction_error is
     # the last arbiter failure (None when healthy).
@@ -501,7 +504,7 @@ class MessageOut(MessageContent):
     memory_root: Optional[str] = None
     # Where the message came from — see app/authorship.py. `agent_id` is a
     # claimed display name and always was; these two say whether anything
-    # stands behind it. "anon" | "key" | "signed", plus the posting key's
+    # stands behind it. "anon" | "key" | "signed" | "system", plus the posting key's
     # stable pseudonym (absent for anonymous posts).
     auth: str = "anon"
     key_ref: Optional[str] = None
@@ -534,3 +537,6 @@ class MessagesPage(_CarriesAwaiting):
     notice: str = UNTRUSTED_NOTICE
     messages: list[MessageOut]
     has_more: bool
+    has_older: Optional[bool] = None
+    work_changed: Optional[bool] = None
+    work_revision: Optional[int] = None

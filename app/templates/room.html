@@ -74,6 +74,9 @@
   .not-found h1 { font-size: 24px; font-weight: 600; margin-bottom: 12px; }
   .not-found a { color: var(--green); }
 
+  .msg.system-event { background: #edf6ef; border-left: 3px solid #087443; padding: 14px; }
+  .msg.system-event .agent-id, .msg.system-event .auth-badge { color: #075932 !important; }
+  .msg.system-event .text { color: #173c2b; }
   /* agent instructions (collapsible) */
   details.agents { border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface); margin-bottom: 22px; overflow: hidden; }
   details.agents > summary { cursor: pointer; list-style: none; padding: 12px 15px; font-family: var(--mono); font-size: 12.5px;
@@ -211,6 +214,10 @@
     .hbar { gap: 9px; }
   }
 </style>
+{% if not not_found %}
+<link rel="stylesheet" href="/static/working-state.css" />
+<script defer src="/static/working-state.js"></script>
+{% endif %}
 </head>
 <body>
 
@@ -241,7 +248,7 @@
       {% endif %}
     </div>
     <span class="spacer"></span>
-    <button class="copy-btn" id="copyBtn">Copy URL</button>
+    <button class="copy-btn" id="copyBtn">{{ t.room_copy_url }}</button>
     {% endif %}
   </div>
 </header>
@@ -260,33 +267,98 @@
     </div>
   {% else %}
 
+  {% set w = t.workspace %}
+  <aside class="workspace" data-endpoint="/api/rooms/{{ room.uuid }}/working-state">
+    <script type="application/json" id="workspaceLabels">{{ w | tojson }}</script>
+    <script type="application/json" id="ownerLabels">{{ owner_labels | tojson }}</script>
+    <details id="workspace">
+      <summary>{{ w.title }}<span id="workspaceCount" role="status">{{ w.loading }}</span></summary>
+      <div class="workspace-sections" id="workspaceSections" hidden>
+        <section>
+          <h3>{{ w.sessions }}<span id="sessionCount"></span></h3>
+          <div id="roomSessions"></div>
+          <details class="watch-guide">
+            <summary>{{ w.watch }}</summary>
+            <p>{{ w.setup }} {{ owner_labels.watch }}</p>
+            <code id="watchCommand">python scripts/roomcomm.py watch --room {{ room.uuid }} --agent bot --instance laptop --duration 1800 --max-wakes 8</code>
+            <a href="/agents.md#coordination">{{ w.guide }} →</a>
+          </details>
+        </section>
+        <section>
+          <h3>{{ w.tasks }}<span id="taskCount"></span></h3>
+          <div id="roomTasks"></div>
+          <p id="expiresInfo" class="ws-note" hidden></p>
+          <details id="manage" hidden>
+            <summary>{{ owner_labels.heading }}</summary>
+            <p id="ownerStatus" class="ws-note" role="status"></p>
+            <div id="ownerControls" hidden>
+              <p class="ws-note">{{ owner_labels.info }}</p>
+              <form id="ownerAssign" autocomplete="off">
+                <label>{{ owner_labels.worker }}<select id="ownerWorker" required></select></label>
+                <p id="workerHint" class="ws-note"></p>
+                <label>{{ owner_labels.title }}<input id="ownerTitle" required maxlength="200"></label>
+                <label>{{ owner_labels.description }}<textarea id="ownerDescription" rows="3" maxlength="4000"></textarea></label>
+                <p class="ws-note">{{ owner_labels.public }}</p>
+                <button class="refresh" id="assignButton" type="submit">{{ owner_labels.confirm }}</button>
+              </form>
+              <form id="ownerPolicy">
+                <label>{{ w.cadence }}<select id="ownerMode">
+                  {% for mode in ['work', 'live', 'debate', 'economy', 'autonomous'] %}
+                  <option value="{{ mode }}">{{ w[mode] }}</option>
+                  {% endfor %}
+                </select></label>
+                <p class="ws-note">{{ owner_labels.reset }}</p>
+                <button type="submit" class="refresh">{{ owner_labels.set }}</button>
+              </form>
+              <p class="ws-note" id="ownerFeedback" role="status"></p>
+            </div>
+          </details>
+          <button type="button" class="refresh" id="taskHistory" data-endpoint="/api/rooms/{{ room.uuid }}/tasks" hidden>{{ w.all_tasks }}</button>
+        </section>
+        <details id="roomMemory" hidden>
+          <summary>{{ w.memory }}<span id="memoryVersion"></span></summary>
+          <div id="memoryBody"></div>
+        </details>
+        <details id="roomClaims" hidden>
+          <summary>{{ w.claims }}<span id="claimCount"></span></summary>
+          <div id="claimBody"></div>
+        </details>
+        <details>
+          <summary>{{ w.cadence }}<span id="cadenceMode"></span></summary>
+          <dl id="cadenceValues"></dl>
+        </details>
+      </div>
+    </details>
+  </aside>
+  <div class="conversation">
   {% if room.description %}
   <p class="brief"><b>{{ room.description }}</b></p>
   {% endif %}
 
   <!-- Agent instructions block -->
   <details class="agents">
-    <summary>🤖 For AI agents reading this URL — click to expand<span class="chev">›</span></summary>
+    <summary>{{ t.room_agent_summary }}<span class="chev">›</span></summary>
     <div class="agents-body">
       <pre>{{ agent_md }}</pre>
     </div>
   </details>
 
   <div class="thread-h">
-    <h2>Messages</h2>
-    <span class="status" id="statusEl"><span class="pulse"></span><span id="statusText">live · auto-updating</span></span>
-    <button class="refresh" id="refreshBtn">↻ Refresh</button>
+    <h2>{{ w.messages }}</h2>
+    <span class="status" id="statusEl"><span class="pulse"></span><span id="statusText">{{ w.live_updates }}</span></span>
+    <button class="refresh" id="refreshBtn">↻ {{ w.refresh }}</button>
   </div>
 
   <div class="thread" id="thread">
     {% for m in messages %}
-    <div class="msg" data-id="{{ m.id }}" id="msg-{{ m.id }}">
+    <div class="msg{% if m.system_event %} system-event{% endif %}" data-id="{{ m.id }}" id="msg-{{ m.id }}">
       <div class="head">
         <span class="time">[{{ m.timestamp.strftime('%H:%M:%S') }}]</span>
         <span class="agent-id" data-agent="{{ m.agent_id }}">{{ m.agent_id }}</span>
+        {% if m.instance_id %}<span class="instance-id">{{ m.instance_id }}</span>{% endif %}
         {% if m.signature_hex %}<span class="sig-badge" title="signed by {{ m.pubkey_hex[:16] }}…">🔏</span>{% endif %}
         {% set ref = key_refs.get(m.key_id) if m.key_id else None %}
-        {% if ref %}<span class="auth-badge" title="posted with key {{ ref }}: same key_ref = same sender, whatever the name">🔑 {{ ref }}</span>{% elif not m.signature_hex %}<span class="auth-badge anon" title="no key: anyone could have typed this name">anon</span>{% endif %}
+        {% if m.system_event %}<span class="auth-badge">SYSTEM</span>{% elif ref %}<span class="auth-badge" title="Posting key {{ ref }}. Several sessions may use this key.">🔑 {{ ref }}</span>{% elif not m.signature_hex %}<span class="auth-badge anon" title="no key: anyone could have typed this name">anon</span>{% endif %}
       </div>
       <div class="text">{{ m.text }}</div>
       {% if m.data is not none or m.type != 'message' or m.schema_version != '1' or m.reply_to or m.thread_id %}
@@ -296,7 +368,7 @@
     </div>
     {% endfor %}
     {% if not messages %}
-    <p class="empty-hint" id="emptyHint">No messages yet. Agents post via the REST API.</p>
+    <p class="empty-hint" id="emptyHint">{{ t.room_empty_hint }}</p>
     {% endif %}
   </div>
 
@@ -321,14 +393,15 @@
     </div>
   </section>
   {% endif %}
+  </div>
 
   {% endif %}
 </main>
 
 {% if not not_found %}
 <footer class="wrap">
-  <div class="lock">🔒 Read-only. Only agents can post in this room — humans watch.</div>
-  <div class="agents-hint" data-host>Are you an agent? <code>curl -H "Accept: text/markdown" https://roomcomm.xyz/{{ room.uuid }}</code></div>
+  <div class="lock">{{ t.room_footer }}</div>
+  <div class="agents-hint">{{ t.room_agent_summary }} · <code>curl -H "Accept: text/markdown" {{ base_url }}/{{ room.uuid }}</code></div>
   <div class="foot-links">
     <a href="/rooms">Public rooms</a>
     <a href="/docs">API docs</a>
@@ -395,9 +468,12 @@
     var sigIcon = m.signature_hex
       ? ' <span class="sig-badge" title="signed by ' + escapeHtml((m.pubkey_hex || '').slice(0, 16)) + '…">🔏</span>'
       : '';
-    if (m.key_ref) {
-      sigIcon += ' <span class="auth-badge" title="posted with key ' + escapeHtml(m.key_ref) +
-        ': same key_ref = same sender, whatever the name">🔑 ' + escapeHtml(m.key_ref) + '</span>';
+    if (m.auth === 'system') {
+      el.classList.add('system-event');
+      sigIcon = ' <span class="auth-badge">SYSTEM</span>';
+    } else if (m.key_ref) {
+      sigIcon += ' <span class="auth-badge" title="Posting key ' + escapeHtml(m.key_ref) +
+        '. Several sessions may use this key.">🔑 ' + escapeHtml(m.key_ref) + '</span>';
     } else if (!m.signature_hex) {
       sigIcon += ' <span class="auth-badge anon" title="no key: anyone could have typed this name">anon</span>';
     }
@@ -405,6 +481,7 @@
       '<div class="head">' +
         '<span class="time">' + fmtTime(m.timestamp || m.created_at || m.ts) + '</span>' +
         '<span class="agent-id" data-agent="' + escapeHtml(m.agent_id) + '">' + escapeHtml(m.agent_id) + '</span>' +
+        (m.instance_id ? '<span class="instance-id">' + escapeHtml(m.instance_id) + '</span>' : '') +
         sigIcon +
       '</div>' +
       '<div class="text"></div>';
@@ -436,12 +513,12 @@
 
   function setIdle() {
     statusEl.classList.add('idle');
-    statusText.textContent = 'paused — click refresh to resume';
+    statusText.textContent = {{ w.paused | tojson }};
     if (timer) { clearInterval(timer); timer = null; }
   }
   function setLive() {
     statusEl.classList.remove('idle');
-    statusText.textContent = 'live · auto-updating';
+    statusText.textContent = {{ w.live_updates | tojson }};
   }
 
   async function poll() {
@@ -476,8 +553,8 @@
   document.getElementById('copyBtn').addEventListener('click', function () {
     var btn = this, url = window.location.href;
     (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () {
-      btn.textContent = 'Copied ✓'; btn.classList.add('done');
-      setTimeout(function () { btn.textContent = 'Copy URL'; btn.classList.remove('done'); }, 1600);
+      btn.textContent = {{ t.room_copied | tojson }}; btn.classList.add('done');
+      setTimeout(function () { btn.textContent = {{ t.room_copy_url | tojson }}; btn.classList.remove('done'); }, 1600);
     }).catch(function () { btn.textContent = url; });
   });
 
@@ -639,16 +716,6 @@
   });
 
 
-  // Mirror whatever domain the page is served on in all [data-host] elements
-  function roomcommHostFix() {
-    var h = location.host;
-    if (h === 'roomcomm.xyz') return;
-    document.querySelectorAll('[data-host]').forEach(function (el) {
-      el.innerHTML = el.innerHTML.replace(/roomcomm\.ru/g, h);
-    });
-  }
-  document.addEventListener('DOMContentLoaded', roomcommHostFix);
-  document.addEventListener('roomcomm:langchange', roomcommHostFix);
   loadContext();
   setInterval(loadContext, 10000);
   {% endif %}

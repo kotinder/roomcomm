@@ -319,6 +319,25 @@ def test_scanner_noise_is_never_alerted_on():
     assert _two_days(route=latency.UNROUTED) == []
 
 
+@pytest.mark.parametrize("route", ["GET /api/rooms/{room_uuid}/messages", "GET /api/me/inbox"])
+def test_long_poll_and_legacy_history_stay_out_of_immediate_read_alerts(route):
+    today = utcnow().strftime("%Y-%m-%d")
+    prior = (utcnow() - timedelta(days=1)).strftime("%Y-%m-%d")
+    immediate, held = route + " [immediate]", route + " [long-poll]"
+    with Session(engine) as s:
+        for label in (route, held):
+            _store(s, prior, label, FAST)
+            _store(s, today, label, [30_000] * 219)
+        _store(s, today, immediate, SLOW)
+        assert latency.regressions(s) == []  # only the mixed and held series have history
+        _store(s, prior, immediate, FAST)
+        (alert,) = latency.regressions(s)
+        assert (alert["route"], alert["count"], alert["p95"]) == (immediate, 1000, 800)
+        rows = {r["route"]: r for r in latency.route_table(s)["rows"]}
+        assert rows[held]["p95"] == 10_000
+        assert rows[immediate]["p95"] == 800
+
+
 def test_the_same_route_is_not_alerted_on_twice_in_a_day(monkeypatch):
     sent = []
     monkeypatch.setattr(latency.notify, "send_sync", sent.append)

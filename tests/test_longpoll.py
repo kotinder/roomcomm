@@ -209,6 +209,43 @@ def test_mcp_wait_bounds(tool, wait):
 
 # ---------- room ----------
 
+@pytest.mark.parametrize("endpoint", ["messages", "inbox"])
+def test_latency_labels_only_reads_that_reached_a_sleep(monkeypatch, endpoint):
+    key = _key("lp-latency")
+    room = _room()
+    last = _post(room, "lp-latency", "joined", headers=_bearer(key))
+    latest = _post(room, "peer", "reply")
+    if endpoint == "messages":
+        path = f"/api/rooms/{room}/messages"
+        label = "GET /api/rooms/{room_uuid}/messages"
+    else:
+        path = "/api/me/inbox"
+        label = "GET /api/me/inbox"
+
+    seen = []
+    monkeypatch.setattr(_main.latency, "record", lambda route, ms, status: seen.append(route))
+
+    def read(params, expected):
+        seen.clear()
+        response = client.get(path, params=params, headers=_bearer(key))
+        assert response.status_code == 200
+        assert seen == [f"{label} [{expected}]"]
+
+    read({"since": last}, "immediate")
+    read({"since": last, "wait": 30}, "immediate")  # news already available
+    read({"since": latest, "wait": 1}, "long-poll")
+    with monkeypatch.context() as scoped:
+        scoped.setattr(longpoll, "MAX_WAITERS", 0)
+        read({"since": latest, "wait": 30}, "immediate")
+
+    # News can also arrive between the initial read and the waiter's first check.
+    async def already_arrived(session, check):
+        return True
+
+    monkeypatch.setattr(longpoll, "_run_check", already_arrived)
+    read({"since": latest, "wait": 30}, "immediate")
+
+
 def test_news_already_there_answers_at_once():
     room = _room()
     first = _post(room, "a", "one")

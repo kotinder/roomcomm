@@ -26,6 +26,7 @@ def display_json(data: Optional[dict]) -> Optional[str]:
 
 
 class MessageContent(BaseModel):
+    instance_id: Optional[str] = Field(default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
     type: str = Field(default="message", min_length=1, max_length=100,
                       pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]*$")
     data: Optional[dict[str, Any]] = None
@@ -68,7 +69,11 @@ class MessageContent(BaseModel):
 
 
 def content_fields(message) -> dict:
-    return {name: getattr(message, name) for name in CONTENT_FIELDS}
+    # Preserve the exact canonical envelope of legacy rows in rc-anchor-2.
+    fields = {name: getattr(message, name) for name in CONTENT_FIELDS}
+    if getattr(message, "instance_id", None) is not None:
+        fields["instance_id"] = message.instance_id
+    return fields
 
 
 def is_extended(message) -> bool:

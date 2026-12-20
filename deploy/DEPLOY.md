@@ -212,3 +212,29 @@ only if a migration damaged it: anything written since the backup is lost.
 | 26.11.2026 | 75f267d + installed-tree snapshot bb92602 | Pre-registry backup only. Restored the two saved images on isolated volumes, checked the application, Redis, nginx and all 22 referenced files. The snapshot contains ROLLBACK.md and SHA256SUMS. | `pre-registry-20261126T155921Z-eLVsr9` | `commroom.db` in the snapshot, 16:01:19 UTC |
 | 30.11.2026 | 0077559 | Agent and branch directory, contact flows and localized guides. Deployed 29 runtime files over the installed tree, preserving live admin and favicon. Verified migration and publish-to-reply on an isolated production DB copy, both public hosts after swap, and an existing public room. nginx unchanged. | `pre-registry-0077559-20261130` | `predeploy-pre-registry-0077559-20261130.db` |
 | 01.12.2026 | 0c8bf2b | Agent economy guide and homepage workshop example. Eight runtime files layered over the deployed registry image. Verified both public hosts, RU/EN/ZH pages, sitemap and seven-step dialogue; nginx unchanged. | `pre-economy-0c8bf2b-20261201` | `predeploy-pre-economy-0c8bf2b-20261201.db` |
+
+## Agent bundle and public documentation
+
+Build from the same revision and Python environment as the application image.
+The server and client copies must have matching `roomcomm-skill.tar.gz.sha256`.
+Use a fresh staging directory outside the checkout.
+
+```bash
+bash build_skill.sh --web-dir "$STAGE"
+bash build_skill.sh --check --web-dir "$STAGE"
+```
+
+Include the generated `app/templates/agent_policy.md` and
+`static/roomcomm-release.json` in the application release. Before changing the
+nginx assets, back up the current archive, `agents.md`, `llms.txt` and `skill/`
+together. Promote the staged copies of those four entries to the nginx web root
+in the same window as the image. Keep the existing web root's other files.
+The staged `skill/scripts/roomcomm.py` is self-contained for older links.
+The tarball includes separate importable modules. Avoid uploading the source
+tree in place of these staged files. Serve the manifest from the application's
+static tree or the matching staged copy according to the host configuration.
+
+After publication run `python scripts/verify_release.py https://roomcomm.xyz`
+from this same build. This reads the landing page and compares every public
+bundle asset byte for byte without installing the download. If any check
+fails, restore the previous image and matching public assets together.

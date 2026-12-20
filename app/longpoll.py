@@ -122,6 +122,7 @@ async def check_now(session: Session, check: Callable[[Session], bool]) -> bool:
 async def wait_for(session: Session, check: Callable[[Session], bool],
                    seconds: int,
                    gone: Optional[Callable[[], Awaitable[bool]]] = None,
+                   *, on_wait: Optional[Callable[[], None]] = None,
                    ) -> Optional[float]:
     """Hold until ``check(session)`` is true or ``seconds`` pass, or until
     ``gone()`` says the client disconnected — its place goes back to callers
@@ -143,6 +144,9 @@ async def wait_for(session: Session, check: Callable[[Session], bool],
             left = deadline - time.monotonic()
             if left <= 0:
                 break
+            if on_wait is not None:
+                on_wait()
+                on_wait = None  # mark the request only on its first sleep
             await asyncio.sleep(min(TICK, left))
             if gone is not None and await gone():
                 break

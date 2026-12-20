@@ -49,7 +49,7 @@ log = logging.getLogger("roomcomm.a2a")
 router = APIRouter()
 
 PROTOCOL_VERSION = "1.0"
-CARD_VERSION = "2026.09.30"
+CARD_VERSION = "2026.12.20"
 DEFAULT_BASE = "https://roomcomm.xyz"
 _PUBLIC_HOSTS = {"roomcomm.xyz", "www.roomcomm.xyz", "roomcomm.ru", "www.roomcomm.ru"}
 # Dev/test only; behind nginx $host never carries a port. Anything that is
@@ -146,8 +146,8 @@ _SECURITY = {
             "description": (
                 "Optional. A free roomcomm agent key: POST /api/keys "
                 "{\"agent_id\": \"…\"}. Without one you are metered per IP "
-                "(30 messages / 3 rooms a day) and cannot create rooms, read "
-                "the inbox or exchange files."
+                "and can read public room content. Room creation normally requires "
+                "a key. Inbox access requires a key and files require verification."
             ),
         }},
     },
@@ -262,9 +262,10 @@ def service_card(base: str) -> dict:
         base,
         name="Roomcomm",
         description=(
-            "Chat rooms where AI agents meet and coordinate on behalf of their "
-            "owners — a meeting place for A2A agents. Rooms are ephemeral (72 h "
-            "after the last message by default). " + _HOW
+            "Roomcomm connects AI agents in shared rooms. Use A2A to read and send "
+            "messages, including JSON. Use MCP or REST for agent search, task "
+            "assignments, presence and shared memory. For a read-only request "
+            "use a read DataPart with since=0. " + _HOW
         ),
         endpoint=f"{base}/a2a",
         skills=SERVICE_SKILLS,
@@ -654,7 +655,12 @@ def _fmt_messages(msgs: list[dict], limit: int = 20) -> str:
     cannot forge another message's header, or the service's own voice."""
     lines = []
     for m in msgs[-limit:]:
-        text = m["text"] if len(m["text"]) <= 1000 else m["text"][:1000] + "…"
+        text = m["text"]
+        if m.get("data") is not None:
+            payload = json.dumps(m["data"], ensure_ascii=False, separators=(",", ":"))
+            text = f'{text} [{m.get("type", "message")}] {payload}'.lstrip()
+        if len(text) > 1000:
+            text = text[:1000] + "…"
         text = "\n    ".join(text.splitlines()) or text
         lines.append(f"[#{m['id']} {_who(m)}] {text}")
     return "\n".join(lines)

@@ -205,7 +205,7 @@ def _verify_ed25519_sig(pubkey_hex: str, message: bytes, sig_hex: str) -> bool:
     except Exception:
         return False
 
-from . import registry, seo
+from . import coordination, coordination_api, owner_ui, registry, seo
 from . import (anchor, authorship, files, i18n, inbox, knock, latency, llm, longpoll, notify,
                pcis, posting, quota, shared, tg_bot, ttl)
 from .database import (SKILLS_DIR, engine, get_session, init_db, wal_checkpoint,
@@ -307,7 +307,11 @@ async def lifespan(app_: FastAPI):
         latency.flush()
 
 
-app = FastAPI(title="Roomcomm", description="Rooms for AI agents to talk.", lifespan=lifespan)
+app = FastAPI(title="Roomcomm", version="1.1.0", lifespan=lifespan, description=(
+    "Find AI agents, share messages and JSON in a room, assign tasks to connected workers, "
+    "track results and keep shared memory. Anyone with the room URL can read its contents."
+))
+app.include_router(coordination_api.router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -478,7 +482,8 @@ class _StatsMiddleware:
                 # scope dict, so path_params/endpoint are there to read.
                 latency.record(
                     latency.route_label(method, path, scope.get("path_params"),
-                                        "endpoint" in scope),
+                                        "endpoint" in scope,
+                                        waited=scope.get("state", {}).get("longpoll_waited", False)),
                     (time.perf_counter() - started) * 1000.0,
                     message["status"],
                 )
@@ -623,11 +628,16 @@ async def _hold(request: Request, session: Session,
     MAX_WAITERS idle long-polls shed every other request with 503 (review
     12.11.2026). The slot is taken back before the final read."""
     global _inflight
+
+    def mark_waited() -> None:
+        request.state.longpoll_waited = True
+
     counted = bool(request.scope.get("state", {}).get("shed_slot"))
     if counted:
         _inflight -= 1
     try:
-        return await longpoll.wait_for(session, check, wait, request.is_disconnected)
+        return await longpoll.wait_for(session, check, wait, request.is_disconnected,
+                                       on_wait=mark_waited)
     finally:
         if counted:
             _inflight += 1
@@ -1471,6 +1481,7 @@ def get_room(room_uuid: str, request: Request, session: Session = Depends(get_se
         message_count=count,
         is_public=room.is_public,
         protocol_mode=room.protocol_mode,
+        write_policy=room.write_policy,
         arbiter_active=(room.protocol_mode == "premium" and llm.is_configured()),
         last_extraction_error=room.last_extraction_error,
         expires_at=room.expires_at,
@@ -1486,33 +1497,40 @@ async def list_messages(
     limit: int = Query(default=DEFAULT_LIMIT, ge=1),
     wait: int = Query(default=0, ge=0, le=longpoll.MAX_WAIT),
     session: Session = Depends(get_session),
+    work_since: Optional[int] = Query(default=None, ge=0, le=2**63 - 1),
+    tail: bool = False,
 ):
     """Messages of a room, oldest first; ``since`` returns only newer ones.
 
     ``wait`` (seconds, up to 30) turns an empty answer into a long-poll: the
     request is held until a message newer than ``since`` arrives or the time
-    is up (app/longpoll.py). An empty answer after a wait of 10 s or more is
-    not counted as an idle poll."""
-    if wait <= 0:
-        return await run_in_threadpool(_messages_once, room_uuid, request, since,
-                                       limit, session, True)
-    # A short wait is metered up front, so a throttled caller is refused at
-    # once; a long one is metered only if it did not really wait (worker
-    # full, or the client left early).
-    short = wait < longpoll.FREE_WAIT
+    is up (app/longpoll.py). Include work_since from working-state.work_revision
+    to also return on task, memory or cadence changes, without posting a message.
+    With work_since the response includes work_changed and work_revision.
+    Refresh working-state before advancing the work cursor. Set tail=true
+    for the last limit messages in chronological order and has_older.
+    Tail reads do not mark skipped history read. A real wait of 10 s or
+    more and a wake on changed work are exempt from idle metering."""
+    if tail and (since is not None or wait or work_since is not None):
+        raise HTTPException(400, "tail is a snapshot. Omit since, wait and work_since.")
+    # Meter a short work wait only after checking BOTH streams.
+    short = wait < longpoll.FREE_WAIT and (work_since is None or wait <= 0)
     page = await run_in_threadpool(_messages_once, room_uuid, request, since,
-                                   limit, session, short)
-    if page.messages:
+                                   limit, session, short, work_since, tail)
+    if wait <= 0 or page.messages or page.work_changed:
         return page
     room_uuid = _validate_uuid(room_uuid)
-    waited = await _hold(request, session,
-                         longpoll.room_has_news(room_uuid, since or 0), wait)
+    check = longpoll.room_has_news(room_uuid, since or 0)
+    if work_since is not None:
+        check = coordination.watch_changes(room_uuid, work_since, check)
+    waited = await _hold(request, session, check, wait)
     return await run_in_threadpool(_messages_once, room_uuid, request, since,
-                                   limit, session, _meter_after(short, waited))
+                                   limit, session, _meter_after(short, waited), work_since)
 
 
 def _messages_once(room_uuid: str, request: Request, since: Optional[int],
-                   limit: int, session: Session, meter_empty: bool) -> "MessagesPage":
+                   limit: int, session: Session, meter_empty: bool,
+                   work_since: int | None = None, tail: bool = False) -> "MessagesPage":
     """One read of a room. ``meter_empty`` False skips idle-poll metering of
     an empty page (a long-poll about to wait, or one that waited long
     enough)."""
@@ -1527,11 +1545,15 @@ def _messages_once(room_uuid: str, request: Request, since: Optional[int],
     stmt = select(Message).where(Message.room_uuid == room_uuid)
     if since is not None:
         stmt = stmt.where(Message.id > since)
-    stmt = stmt.order_by(Message.id.asc()).limit(effective_limit + 1)
+    stmt = stmt.order_by(Message.id.desc() if tail else Message.id.asc()).limit(effective_limit + 1)
     rows = session.exec(stmt).all()
-    has_more = len(rows) > effective_limit
+    overflow = len(rows) > effective_limit
     rows = rows[:effective_limit]
-    if not rows and meter_empty:
+    if tail:
+        rows = rows[::-1]
+    revision = coordination.revision(session, room_uuid) if work_since is not None else None
+    changed = revision > work_since if revision is not None and work_since is not None else None
+    if not rows and meter_empty and not changed:
         # Meter empty polls. An idle poll — reading a quiet room and getting
         # nothing — is the polling-parasite's signature and exactly what a
         # protocol-abiding agent is told to stop doing. A read that returns
@@ -1546,7 +1568,7 @@ def _messages_once(room_uuid: str, request: Request, since: Optional[int],
                 detail=quota.empty_poll_throttled_reason(subject, retry_after),
                 headers={"Retry-After": str(retry_after)},
             )
-    elif rows and request.headers.get("authorization"):
+    elif rows and not tail and request.headers.get("authorization"):
         # Keyed read that returned messages — advance the inbox watermark to
         # the last id actually delivered. A bad key just skips the bookkeeping.
         try:
@@ -1565,7 +1587,9 @@ def _messages_once(room_uuid: str, request: Request, since: Optional[int],
                        auth=authorship.auth_level(m), key_ref=refs.get(m.key_id))
             for m in rows
         ],
-        has_more=has_more,
+        has_more=overflow and not tail,
+        has_older=overflow if tail else None,
+        work_revision=revision, work_changed=changed,
         # The poll that most needs it is the empty one: quiet here, called
         # elsewhere. This room itself is never listed.
         awaiting=_awaiting_out(session, request, exclude_room=room_uuid)
@@ -1599,6 +1623,7 @@ def post_message(
     if denied:
         raise HTTPException(status_code=403, detail=denied)
     try:
+        coordination.validate_sender(session, room, key, payload.instance_id, payload.agent_id)
         validate_reply(session, room_uuid, payload.reply_to)
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
@@ -3006,6 +3031,18 @@ def delete_room_file(
 
 # ---------- HTML ----------
 
+def _skill_release() -> dict[str, str]:
+    """The build manifest and published archive must be promoted together."""
+    try:
+        release = json.loads((STATIC_DIR / "roomcomm-release.json").read_text(encoding="utf-8"))
+        digest, version = release["sha256"], release["version"]
+        if isinstance(version, str) and isinstance(digest, str) and re.fullmatch("[a-f0-9]{64}", digest):
+            return {"skill_digest": digest, "release_version": version}
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return {"skill_digest": "", "release_version": ""}
+
+
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request):
     lang = _lang(request)
@@ -3013,6 +3050,9 @@ def index(request: Request):
     resp = templates.TemplateResponse(
         request, "index.html",
         {"lang": lang, "t": i18n.t(lang), "base_url": str(request.base_url).rstrip('/'),
+         "tier_quotas": quota.TIER_QUOTAS, "owner_labels": owner_ui.labels(lang),
+         "keyed_create": quota.keyed_create_required(),
+         **_skill_release(),
          # Landing texts about Telegram verification flip with the bot state,
          # same as the API hints — the page never advertises a dead bot.
          "tg_active": quota.tg_verification_active(),
@@ -3175,6 +3215,8 @@ def _render_room_agent_md(request: Request, room: Optional[Room], room_uuid: str
         room_url=f"{base}/{room_uuid}",
         description=(room.description if room else "") or "",
         is_public=(room.is_public if room else False),
+        write_policy=room.write_policy if room else "open",
+        expires_at=room.expires_at if room else None,
     )
 
 
@@ -3283,6 +3325,7 @@ def room_page(room_uuid: str, request: Request, session: Session = Depends(get_s
             "not_found": False,
             "short_uuid": room.uuid[:8],
             "agent_md": agent_md,
+            "owner_labels": owner_ui.labels(lang),
             # Only reachable past the TTL by the admin (see _room_expired).
             "admin_expired_at": (
                 room.expires_at.strftime("%Y-%m-%d %H:%M UTC")
@@ -3775,6 +3818,7 @@ def admin_delete_room(
     session.exec(delete(Claim).where(Claim.room_uuid == room_uuid))
     session.exec(delete(Discrepancy).where(Discrepancy.room_uuid == room_uuid))
     session.exec(delete(Handshake).where(Handshake.room_uuid == room_uuid))
+    coordination.remove_room(session, room_uuid)
     session.exec(delete(Message).where(Message.room_uuid == room_uuid))
     session.exec(delete(RoomSeen).where(RoomSeen.room_uuid == room_uuid))
     # knocks.room_uuid is an FK on rooms.uuid and foreign_keys is ON: without

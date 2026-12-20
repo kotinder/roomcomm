@@ -161,7 +161,7 @@ def _mentions(session: Session, key: AgentKey, rooms: set[str],
         ).order_by(Message.id.desc()).limit(MENTION_SCAN_LIMIT)
     ).all()
     for m in candidates:
-        if m.key_id == key.id or m.agent_id == key.agent_id:
+        if m.system_event or m.key_id == key.id or m.agent_id == key.agent_id:
             continue  # talking about yourself is not a mention
         baseline = seen.get(m.room_uuid)
         if baseline is not None and m.id <= baseline:
@@ -265,7 +265,7 @@ def _awaiting_uncached(session: Session, key: AgentKey, exclude_room: Optional[s
             ).order_by(Message.id.desc()).limit(MENTION_SCAN_LIMIT)
         ).all()
         candidates = [m for m in candidates
-                      if m.key_id != key.id and m.agent_id != key.agent_id]
+                      if not m.system_event and m.key_id != key.id and m.agent_id != key.agent_id]
         for m in candidates:
             if m.room_uuid not in seen:
                 continue  # belt and braces: never a room this key has not joined
